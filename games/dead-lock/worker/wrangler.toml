@@ -1,0 +1,34 @@
+# DEAD LOCK multiplayer backend - Cloudflare Worker + Durable Objects.
+# No secrets live in this file or anywhere in the client. Everything below is safe to commit.
+
+name = "dead-lock-multiplayer"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# --- Durable Objects ----------------------------------------------------------------------------------------------------
+# LOBBY = matchmaking and private rooms (one object, named "global").  MATCH = one object per running match.
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[durable_objects.bindings]]
+name = "MATCH"
+class_name = "Match"
+
+# Declares the two classes as SQLite-backed Durable Objects (the type Cloudflare recommends, and the only type available on
+# the free plan). Each migration tag is applied once; to add or rename classes later, add a NEW [[migrations]] block with a new tag.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lobby", "Match"]
+
+# --- Settings (plain values, not secrets) ---------------------------------------------------------------------------------
+[vars]
+# Which websites may open a WebSocket. Empty = any site (fine for local testing).
+# BEFORE going live, set this to your game's address, for example: "https://dead-lock.pages.dev,https://yourdomain.com"
+ALLOWED_ORIGINS = ""
+# Numbers-only debug page (/debug/stats). Keep "false" online; the local tests switch it on with --var.
+DEBUG_STATS = "false"
+# Optional timing and limit overrides (milliseconds unless noted). Defaults are in shared/gamedata.js (readConfig).
+# ROOM_TTL_MS = "300000"           # private room lifetime when nobody joins
+# QUICK_MATCH_WAIT_MS = "120000"   # longest wait in the Quick Match queue
+# WRONG_CODES_PER_MIN = "8"        # wrong room-code guesses allowed per IP per minute
