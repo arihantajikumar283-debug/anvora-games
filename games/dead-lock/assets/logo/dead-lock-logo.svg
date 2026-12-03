@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 686 124" role="img" aria-label="DEAD LOCK"><defs>
+<linearGradient id="dlSteel" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset=".26" stop-color="#e4e8ee"/><stop offset=".49" stop-color="#a9b1bd"/><stop offset=".5" stop-color="#8b94a1"/><stop offset=".74" stop-color="#c3cad4"/><stop offset="1" stop-color="#6f7782"/></linearGradient>
+<linearGradient id="dlShine" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="dlAccent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff8a1f" stop-opacity="0"/><stop offset=".15" stop-color="#ff8a1f"/><stop offset=".85" stop-color="#ff8a1f"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></linearGradient>
+<g id="dlGlyphs"><path transform="translate(0 0)" d="M0 0H46L70 24V76L46 100H0Z M24 22V78H40L46 70V30L40 22Z"/><path transform="translate(80 0)" d="M0 0H66V22H24V38H56V60H24V78H66V100H0Z"/><path transform="translate(156 0)" d="M0 100L26 0H54L80 100H56L51 80H29L24 100Z M34 58H46L40 32Z"/><path transform="translate(246 0)" d="M0 0H46L70 24V76L46 100H0Z M24 22V78H40L46 70V30L40 22Z"/><path transform="translate(372 0)" d="M0 0H24V78H62V100H0Z"/><path transform="translate(444 0)" d="M0 16L16 0H54L70 16V84L54 100H16L0 84Z M24 24V76H46V24Z"/><path transform="translate(524 0)" d="M0 16L16 0H70V22H24V78H70V100H16L0 84Z"/><path transform="translate(604 0)" d="M0 0H24V38L52 0H80L46 48L82 100H54L24 62V100H0Z"/></g>
+<clipPath id="dlClip"><use href="#dlGlyphs" fill-rule="evenodd"/></clipPath>
+</defs><g transform="translate(0 7)"><use href="#dlGlyphs" fill="#050608" fill-rule="evenodd" transform="translate(0 6)"/>
+<use href="#dlGlyphs" fill="url(#dlSteel)" stroke="#06080b" stroke-width="3.5" stroke-linejoin="miter" fill-rule="evenodd" paint-order="stroke"/>
+<use href="#dlGlyphs" fill="url(#dlShine)" fill-rule="evenodd"/>
+<use href="#dlGlyphs" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.5" fill-rule="evenodd" clip-path="url(#dlClip)" transform="translate(0 1.3)"/>
+<rect class="dl-sweep" x="-120" y="-10" width="70" height="130" fill="#fff" opacity="0" clip-path="url(#dlClip)" transform="skewX(-20)"/>
+<rect x="0" y="112" width="686" height="4" fill="url(#dlAccent)"/></g></svg>
