@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>DEAD LOCK</title>
+  <meta name="bulletrift-version" content="10">
+  <link rel="stylesheet" href="css/style.css?v=9">
+</head>
+
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="dlSteel" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ffffff" />
+        <stop offset=".26" stop-color="#e4e8ee" />
+        <stop offset=".49" stop-color="#a9b1bd" />
+        <stop offset=".5" stop-color="#8b94a1" />
+        <stop offset=".74" stop-color="#c3cad4" />
+        <stop offset="1" stop-color="#6f7782" />
+      </linearGradient>
+      <linearGradient id="dlShine" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#fff" stop-opacity=".95" />
+        <stop offset=".3" stop-color="#fff" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="dlAccent" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#ff8a1f" stop-opacity="0" />
+        <stop offset=".15" stop-color="#ff8a1f" />
+        <stop offset=".85" stop-color="#ff8a1f" />
+        <stop offset="1" stop-color="#ff8a1f" stop-opacity="0" />
+      </linearGradient>
+      <g id="dlGlyphs">
+        <path transform="translate(0 0)" d="M0 0H46L70 24V76L46 100H0Z M24 22V78H40L46 70V30L40 22Z" />
+        <path transform="translate(80 0)" d="M0 0H66V22H24V38H56V60H24V78H66V100H0Z" />
+        <path transform="translate(156 0)" d="M0 100L26 0H54L80 100H56L51 80H29L24 100Z M34 58H46L40 32Z" />
+        <path transform="translate(246 0)" d="M0 0H46L70 24V76L46 100H0Z M24 22V78H40L46 70V30L40 22Z" />
+        <path transform="translate(372 0)" d="M0 0H24V78H62V100H0Z" />
+        <path transform="translate(444 0)" d="M0 16L16 0H54L70 16V84L54 100H16L0 84Z M24 24V76H46V24Z" />
+        <path transform="translate(524 0)" d="M0 16L16 0H70V22H24V78H70V100H16L0 84Z" />
+        <path transform="translate(604 0)" d="M0 0H24V38L52 0H80L46 48L82 100H54L24 62V100H0Z" />
+      </g>
+      <clipPath id="dlClip">
+        <use href="#dlGlyphs" fill-rule="evenodd" />
+      </clipPath>
+    </defs>
+  </svg>
+  <div id="intro" aria-label="DEAD LOCK intro">
+    <div class="in-glow"></div>
+    <div class="in-anv">
+      <span class="in-mark"><img src="assets/logo/anvora-logo.png" alt="" width="384" height="384" draggable="false"><i
+          class="in-ring"></i></span>
+      <span class="in-anv-text"><b>ANVORA</b><em>GAMES</em></span>
+    </div>
+    <div class="in-logo"><svg class="dl-logo" viewBox="0 0 686 124" aria-hidden="true" focusable="false">
+        <g transform="translate(0 7)">
+          <use href="#dlGlyphs" fill="#050608" fill-rule="evenodd" transform="translate(0 6)" />
+          <use href="#dlGlyphs" fill="url(#dlSteel)" stroke="#06080b" stroke-width="3.5" stroke-linejoin="miter"
+            fill-rule="evenodd" paint-order="stroke" />
+          <use href="#dlGlyphs" fill="url(#dlShine)" fill-rule="evenodd" />
+          <use href="#dlGlyphs" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.5" fill-rule="evenodd"
+            clip-path="url(#dlClip)" transform="translate(0 1.3)" />
+          <g clip-path="url(#dlClip)">
+            <g class="dl-sweepg">
+              <rect x="-90" y="-10" width="60" height="130" fill="#fff" opacity=".55" transform="skewX(-20)" />
+            </g>
+          </g>
+          <rect x="0" y="112" width="686" height="4" fill="url(#dlAccent)" />
+        </g>
+      </svg>
+      <p><b>ANVORA GAMES</b><span>Developed by Arihant</span></p>
+    </div>
+  </div>
+  <script>
+    // DEAD LOCK startup intro. Self-contained (HTML + CSS + this script): it never waits for the game to load, never loads a file, plays once per page load,
+    // and always plays to the end (clicks, taps and keys do not skip it). The "Show intro on startup" choice is saved by the game in localStorage (Settings).
+    (function () {
+      var el = document.getElementById('intro'), on = true;
+      try {var j = JSON.parse(localStorage.getItem('bulletrift.settings.v1') || '{}'); if (j && j.showIntro === false) on = false;} catch (e) { /* default: show */}
+      if (!el || window.__dlIntro || !on) {if (el) el.parentNode.removeChild(el); return;}
+      window.__dlIntro = true; window.__dlIntroActive = true;
+      var done = false, t1 = 0, t2 = 0, reduce = false;
+      try {reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;} catch (e) { /* ignore */}
+      function end(fast) {
+        if (done) return; done = true; clearTimeout(t1); clearTimeout(t2);
+        el.className = fast ? 'out fast' : 'out';
+        var gone = false;
+        function finish() {if (gone) return; gone = true; window.__dlIntroActive = false; if (el.parentNode) el.parentNode.removeChild(el); try {window.dispatchEvent(new Event('dl-intro-end'));} catch (e) { /* ignore */} }   // the lobby music starts only now
+        fadeMusic(fast ? 250 : 520, function () {setTimeout(finish, 30);}); setTimeout(finish, fast ? 700 : 1100);
+        window.removeEventListener('keydown', onKey, true); el.removeEventListener('pointerdown', onPtr, true);
+      }
+      function eat(e) {if (e.cancelable) e.preventDefault(); e.stopPropagation();}
+      // Clicks / taps / keys never skip the intro (it always plays to the end). If the browser blocked the music, the first valid interaction just starts it.
+      function onKey(e) {eat(e); if (!e.repeat && pending()) tryStart();}
+      function onPtr(e) {eat(e);}
+      function onUp(e) {if (pending()) tryStart();}
+      window.addEventListener('keydown', onKey, true); el.addEventListener('pointerdown', onPtr, true); el.addEventListener('touchstart', eat, {passive: false});
+      el.addEventListener('pointerup', onUp, true); el.addEventListener('touchend', onUp, true); el.addEventListener('click', onUp, true);
+      // ---- intro music (assets/audio/intro_music.ogg). Follows the saved Sound switch and Music volume. Autoplay may be blocked by the browser until the first
+      // click / key / tap: that first interaction starts the music and the intro keeps playing; the next one skips. ----
+      var INTRO_MUSIC_DELAY_MS = 0, music = null, fadeT = 0, musicOn = true, vol = 0.5;
+      try {var s = JSON.parse(localStorage.getItem('bulletrift.settings.v1') || '{}'); if (s.sound === false) musicOn = false; if (typeof s.musicVol === 'number' && isFinite(s.musicVol)) vol = Math.min(1, Math.max(0, s.musicVol));} catch (e) { /* defaults */}
+      var MUSIC_URL = 'assets/audio/intro_music.ogg', blocked = false, tries = 0, wanted = musicOn && vol > 0;
+      // ONE audio element for the whole intro (created now so the file is already loading when the intro starts); never a second instance.
+      var mEl = null;
+      if (wanted) {
+        try {
+          mEl = new Audio(); mEl.preload = 'auto'; mEl.loop = false; mEl.volume = vol;
+          mEl.addEventListener('error', function () {var c = mEl && mEl.error ? mEl.error.code : '?'; try {console.error('[DEAD LOCK] intro music cannot be loaded (' + MUSIC_URL + ', media error code ' + c + (c === 4 ? ': file missing / wrong name or letter case / not a valid .ogg' : c === 3 ? ': the file could not be decoded' : '') + '). The intro will play silently.');} catch (e) { /* ignore */} });
+          mEl.src = MUSIC_URL;
+        } catch (e) {mEl = null;}
+      }
+      function pending() {return !done && blocked && !!mEl && !mEl.error && mEl.paused && tries < 3;}
+      function play(fromGesture) {
+        if (!mEl || done || document.hidden) return;
+        var p; try {p = mEl.play();} catch (e) {p = null;}
+        music = mEl;
+        if (p && p.then) p.then(function () {blocked = false;}, function (err) {
+          if (err && err.name === 'NotAllowedError') {blocked = true; if (fromGesture) tries++;}     // browser autoplay rule: wait for the first valid click / tap / key (no error)
+          else if (err && err.name !== 'AbortError') {try {console.error('[DEAD LOCK] intro music could not play: ' + err.name + ' - ' + err.message);} catch (e) { /* ignore */} }
+        });
+      }
+      function tryStart() {play(true);}
+      function startMusic() {if (wanted) play(false);}
+      function fadeMusic(ms, then) {
+        if (!music) {then(); return;}
+        var m = music, v0 = m.volume, t0 = Date.now(); clearInterval(fadeT);
+        fadeT = setInterval(function () {var k = Math.min(1, (Date.now() - t0) / ms); try {m.volume = v0 * (1 - k);} catch (e) { /* ignore */} if (k >= 1) {clearInterval(fadeT); try {m.pause();} catch (e) { /* ignore */} music = null; then();} }, 40);
+      }
+      document.addEventListener('visibilitychange', function () {if (music && document.hidden) {try {music.pause();} catch (e) { /* ignore */} } else if (music && !done) {try {var q = music.play(); if (q && q.catch) q.catch(function () { });} catch (e) { /* ignore */} } });
+      window.addEventListener('pagehide', function () {if (music) {try {music.pause();} catch (e) { /* ignore */} } });
+      setTimeout(function () {if (!done) startMusic();}, INTRO_MUSIC_DELAY_MS);
+      requestAnimationFrame(function () {el.className = reduce ? 'run calm' : 'run';});
+      t1 = setTimeout(function () {end(false);}, reduce ? 2600 : 4600);
+    })();
+  </script>
+  <div id="stage">
+    <div id="game"></div>
+    <div id="ui">
+      <div id="lobby">
+        <button id="btnProfile" class="chip"><span>&#128100;</span><span id="uname">Set username</span></button>
+        <div class="logo"><svg class="dl-logo" viewBox="0 0 686 124" aria-hidden="true" focusable="false">
+            <g transform="translate(0 7)">
+              <use href="#dlGlyphs" fill="#050608" fill-rule="evenodd" transform="translate(0 6)" />
+              <use href="#dlGlyphs" fill="url(#dlSteel)" stroke="#06080b" stroke-width="3.5" stroke-linejoin="miter"
+                fill-rule="evenodd" paint-order="stroke" />
+              <use href="#dlGlyphs" fill="url(#dlShine)" fill-rule="evenodd" />
+              <use href="#dlGlyphs" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.5" fill-rule="evenodd"
+                clip-path="url(#dlClip)" transform="translate(0 1.3)" />
+
+              <rect x="0" y="112" width="686" height="4" fill="url(#dlAccent)" />
+            </g>
+          </svg><b class="sr">DEAD LOCK</b></div>
+        <div class="actions">
+          <button id="btnRobot" class="btn big">PLAY VS ROBOT</button>
+          <button id="btnMulti" class="btn big alt">MULTIPLAYER 1V1</button>
+        </div>
+        <div class="lower">
+          <button id="btnArmory" class="btn sm">WEAPONS</button>
+          <button id="btnCustomize" class="btn sm">CUSTOMIZE</button>
+          <button id="btnStats" class="btn sm">STATISTICS</button>
+          <div id="info" class="card"></div>
+        </div>
+        <div id="rotate">Tip: rotate your phone to landscape for the best view</div>
+      </div>
+      <div class="tr">
+        <button id="btnExit" class="icon" title="Pause" aria-label="Pause">&#10074;&#10074;</button>
+        <button id="btnSound" class="icon" title="Sound">&#128266;</button>
+        <button id="btnSettings" class="icon" title="Settings">&#9881;</button>
+        <button id="btnFs" class="icon" title="Fullscreen">&#9974;</button>
+      </div>
+      <div id="touch">
+        <div class="pad"><button data-k="left">&#9664;</button><button data-k="right">&#9654;</button></div>
+        <div class="pad"><button data-k="jump">&#9650;</button><button data-k="fire" class="fire">FIRE</button></div>
+      </div>
+      <div id="toast" hidden></div>
+
+      <div id="profile" class="panel" hidden>
+        <div class="card">
+          <h2 id="ptitle">PROFILE</h2>
+          <label for="pname">Username (3-12 letters, numbers, space, _ or -)</label>
+          <input id="pname" maxlength="12" autocomplete="off" spellcheck="false">
+          <label>Character appearance (cosmetic only, same stats)</label>
+          <div class="row">
+            <button id="gMale" class="btn sm">MALE</button>
+            <button id="gFemale" class="btn sm">FEMALE</button>
+          </div>
+          <p id="perr" class="err"></p>
+          <p class="note">Saved only in this browser. It is not an online account and does not follow you to other
+            devices.</p>
+          <div class="row"><button id="pback" class="btn sm alt">BACK</button><button id="psave"
+              class="btn sm">SAVE</button></div>
+        </div>
+      </div>
+
+      <div id="armory" class="panel" hidden>
+        <div class="card wide">
+          <h2>WEAPONS</h2>
+          <div id="wgrid"></div>
+          <div class="row"><button id="aback" class="btn sm">DONE</button></div>
+        </div>
+      </div>
+
+      <div id="mm" class="panel" hidden>
+        <div class="mmwrap">
+          <div class="mmtag">DEAD LOCK - MULTIPLAYER 1V1</div>
+          <div class="radar" id="radar" aria-hidden="true">
+            <i class="ring r1"></i><i class="ring r2"></i><i class="ring r3"></i><i class="cross"></i><i
+              class="ping p1"></i><i class="ping p2"></i><i class="sweep"></i>
+          </div>
+          <h2 id="mmTitle">SEARCHING FOR PLAYER...</h2>
+          <div id="mmStatus" class="mmstatus" data-state="unavailable">ONLINE MATCHMAKING NOT CONNECTED YET</div>
+          <p id="mmNote" class="note">Placeholder screen for the future online mode. No search is running, and no real
+            players, names or matches exist yet.</p>
+          <div class="row"><button id="mmCancel" class="btn sm alt">CANCEL</button><button id="mmBack"
+              class="btn sm">BACK TO LOBBY</button></div>
+        </div>
+      </div>
+      <div id="mp" class="panel" hidden>
+        <div class="card">
+          <h2>MULTIPLAYER 1V1</h2>
+          <div class="mpbtns">
+            <button id="mpQuick" class="btn big">QUICK MATCH</button>
+            <button id="mpCreate" class="btn big alt">CREATE PRIVATE ROOM</button>
+            <button id="mpJoin" class="btn big alt">JOIN PRIVATE ROOM</button>
+          </div>
+          <p class="note">Quick match pairs you with any waiting player. A private room is only for the friend who has
+            your 4-digit code.</p>
+          <div class="row"><button id="mpBack" class="btn sm">BACK</button></div>
+        </div>
+      </div>
+      <div id="pr" class="panel" hidden>
+        <div class="card">
+          <h2 id="prTitle">PRIVATE ROOM</h2>
+          <div id="prCreate" hidden>
+            <p class="note" style="text-align:center">Share this code with your friend:</p>
+            <div id="prCode" aria-live="polite">----</div>
+            <div class="row"><button id="prCopy" class="btn sm" disabled>COPY CODE</button></div>
+          </div>
+          <div id="prJoin" hidden>
+            <label for="prInput">Enter the 4-digit room code</label>
+            <input id="prInput" inputmode="numeric" pattern="[0-9]*" autocomplete="off" spellcheck="false"
+              placeholder="0000">
+            <div class="row"><button id="prGo" class="btn sm">JOIN ROOM</button></div>
+          </div>
+          <div id="prStatus" class="mmstatus prstatus" data-state="idle" role="status"></div>
+          <div class="row"><button id="prBack" class="btn sm alt">BACK</button></div>
+        </div>
+      </div>
+      <div id="controls" class="panel" hidden>
+        <div class="card">
+          <h2>CONTROLS</h2>
+          <div id="ctlGrid">
+            <div class="ctlcol" id="ctlPc">
+              <h3>KEYBOARD &amp; MOUSE</h3>
+              <p><b>A / D</b> or <b>&larr; / &rarr;</b><span>Move left / right</span></p>
+              <p><b>W</b>, <b>&uarr;</b> or <b>SPACE</b><span>Jump</span></p>
+              <p><b>MOUSE</b><span>Aim</span></p>
+              <p><b>LEFT CLICK</b><span>Fire (hold to keep firing)</span></p>
+              <p><b>R</b><span>Reload (also automatic when the magazine is empty)</span></p>
+              <p><b>ESC</b><span>Pause menu: Resume or Exit Match</span></p>
+            </div>
+            <div class="ctlcol" id="ctlTouch">
+              <h3>TOUCH SCREEN</h3>
+              <p><b>&#9664; &#9654;</b><span>Move left / right</span></p>
+              <p><b>&#9650;</b><span>Jump</span></p>
+              <p><b>FIRE</b><span>Fire (hold to keep firing); you aim at your opponent automatically</span></p>
+              <p><b>&#10074;&#10074;</b><span>Pause menu (top of the screen): Resume or Exit Match</span></p>
+              <p><b>RELOAD</b><span>Automatic when the magazine is empty</span></p>
+            </div>
+          </div>
+          <div class="row"><button id="cBack" class="btn sm">BACK</button></div>
+        </div>
+      </div>
+      <div id="customize" class="panel" hidden>
+        <div class="card wide">
+          <h2>CUSTOMIZE</h2>
+          <div id="cuBody">
+            <div id="cuSide">
+              <canvas id="cuCanvas" width="250" height="190" aria-label="Character preview"></canvas>
+              <div id="cuName"></div>
+              <div class="row tight"><button id="cMale" class="btn sm">MALE</button><button id="cFemale"
+                  class="btn sm">FEMALE</button></div>
+            </div>
+            <div id="cuMain">
+              <div id="cuTabs" role="tablist"></div>
+              <p id="cuHint" class="note"></p>
+              <div id="sgrid"></div>
+            </div>
+          </div>
+          <div class="row"><button id="cuEquip" class="btn sm">EQUIP</button><button id="cuDefault"
+              class="btn sm alt">DEFAULT OUTFIT</button><button class="btn sm" data-close>DONE</button></div>
+        </div>
+      </div>
+      <div id="stats" class="panel" hidden>
+        <div class="card">
+          <h2>STATISTICS</h2>
+          <div id="statlist"></div>
+          <p class="note">Local records stored only in this browser. They are not validated by any server.</p>
+          <div class="row"><button class="btn sm" data-close>BACK</button></div>
+        </div>
+      </div>
+      <div id="settings" class="panel" hidden>
+        <div class="card">
+          <h2>SETTINGS</h2>
+          <div class="row"><button id="sToggle" class="btn sm">SOUND: ON</button><button id="sIntro" class="btn sm">SHOW
+              INTRO: ON</button></div>
+          <div class="vrow"><label class="vol" for="sMyVol">My firing volume: <b id="sMyVal">100%</b></label><input
+              id="sMyVol" type="range" min="0" max="100" step="1" value="100"></div>
+          <div class="vrow"><label class="vol" for="sEnemyVol">Enemy firing volume: <b
+                id="sEnemyVal">50%</b></label><input id="sEnemyVol" type="range" min="0" max="100" step="1" value="50">
+          </div>
+          <div class="vrow"><label class="vol" for="sDamageVol">Damage voice volume: <b
+                id="sDamageVal">80%</b></label><input id="sDamageVol" type="range" min="0" max="100" step="1"
+              value="80"></div>
+          <div class="vrow"><label class="vol" for="sMusicVol">Music volume: <b id="sMusicVal">50%</b></label><input
+              id="sMusicVol" type="range" min="0" max="100" step="1" value="50"></div>
+          <div class="vrow"><label class="vol" for="sUiVol">Button sound volume: <b id="sUiVal">50%</b></label><input
+              id="sUiVol" type="range" min="0" max="100" step="1" value="50"></div>
+          <div class="row"><button id="sControls" class="btn sm">CONTROLS</button></div>
+          <div class="row"><button class="btn sm" data-close>BACK</button></div>
+          <p class="credit">ANVORA GAMES &mdash; Developed by Arihant</p>
+        </div>
+      </div>
+      <div id="pause" class="panel" hidden>
+        <div class="card">
+          <h2>PAUSED</h2>
+          <div class="row"><button id="pResume" class="btn sm">RESUME</button><button id="pLobby"
+              class="btn sm alt">EXIT MATCH</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="turn">Please rotate your device to landscape</div>
+  <div id="error" hidden>Phaser could not be loaded. This game needs an internet connection for its game engine. Check
+    your connection and refresh.</div>
+
+  <script>
+    // Visible diagnostics, so a broken deployment never looks like a silent blank screen.
+    (function () {
+      function show(m) {var e = document.getElementById('error'); e.textContent = m; e.hidden = false;}
+      var base = location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
+      window.addEventListener('error', function (ev) {
+        var f = (ev.filename || '').split('/').pop();
+        show('Game error' + (f ? ' in ' + f.replace(/\?.*$/, '') : '') + ': ' + ev.message);
+      });
+      // Called if js/main.js cannot be loaded: try main.js beside index.html, then report exactly what is missing.
+      var tried = false;
+      window.brMainFailed = function () {
+        if (!tried) {
+          tried = true;
+          var s = document.createElement('script');
+          s.src = 'main.js?v=10'; s.onerror = window.brMainFailed;
+          document.body.appendChild(s);
+          return;
+        }
+        show('Could not find the game script. Looked for ' + base + 'js/main.js and ' + base + 'main.js. ' +
+          'Create a folder named "js" next to index.html and put main.js inside it.');
+      };
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          if (!window.__bulletriftStarted && document.getElementById('error').hidden) {
+            show('The game script loaded but did not start. Press F12, open the Console tab, and send me the red error text.');
+          }
+        }, 4000);
+      });
+    })();
+  </script>
+  <!-- Phaser 3.80.1 from cdnjs; if the CDN cannot be reached, the copy in js/phaser.min.js is loaded instead (so the game also works offline). -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"
+    onerror="document.write('<script src=&quot;js/phaser.min.js&quot;><\/script>')"></script>
+  <script src="js/config.js?v=10"></script>
+  <script src="js/main.js?v=10" onerror="brMainFailed()"></script>
+</body>
+
+</html>
