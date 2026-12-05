@@ -98,7 +98,7 @@
 
   // ---- Saved settings (localStorage only; no accounts) ----
   const SKEY = 'bulletrift.settings.v1';
-  const S = { showIntro: true, name: '', gender: 'male', weapon: 'pistol', sound: true, skin: 'default', map: 'neon', difficulty: 'normal', look: null, rocketMaps: {}, myVol: 1, enemyVol: 0.5, damageVol: 0.8, musicVol: 0.5, uiVol: 0.5, stats: { matches: 0, wins: 0, losses: 0, sniperWins: 0 } };
+  const S = { showIntro: true, name: '', gender: 'male', weapon: 'pistol', sound: true, skin: 'default', map: 'neon', difficulty: 'normal', look: null, rocketMaps: {}, myVol: 1, enemyVol: 0.5, damageVol: 0.8, musicVol: 0.5, uiVol: 0.5, xp: 0, xpMs: 0, stats: { matches: 0, wins: 0, losses: 0, sniperWins: 0 } };
   try {
     const j = JSON.parse(localStorage.getItem(SKEY) || 'null');
     if (j && typeof j === 'object') {
@@ -117,10 +117,53 @@
       if (typeof j.uiVol === 'number' && isFinite(j.uiVol)) S.uiVol = Math.min(1, Math.max(0, j.uiVol));
       if (j.map === 'nature' || j.map === 'desert' || j.map === 'bunker') S.map = j.map;
       if (j.rocketMaps && typeof j.rocketMaps === 'object') for (const m of Object.keys(MAPS)) if (j.rocketMaps[m] === true) S.rocketMaps[m] = true;   // maps where IMPOSSIBLE was beaten
+      if (Number.isFinite(+j.xp) && +j.xp >= 0) S.xp = Math.min(1e7, Math.floor(+j.xp));          // player XP (1 per minute of live match time)
+      if (Number.isFinite(+j.xpMs) && +j.xpMs >= 0) S.xpMs = Math.min(59999, Math.floor(+j.xpMs));   // the part of the current minute already played
       if (j.stats && typeof j.stats === 'object') for (const k of Object.keys(S.stats)) { const n = Number(j.stats[k]); if (isFinite(n) && n >= 0) S.stats[k] = Math.floor(n); }
     }
   } catch (e) { /* ignore */ }
   const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
+  // ---- Player level / XP. 1 XP for every minute of LIVE match time (fight phase only: not menus, weapon screen, pause, or while a player is disconnected).
+  // Level n needs (n - 1) x 50 XP in total: LEVEL 1 = 0-49 XP, LEVEL 2 starts at 50 XP, LEVEL 3 at 100 XP, ... The partial minute is saved too, so a refresh never loses or repeats XP.
+  // (This is separate from the older "a skin level every 3 wins", which still decides the skin unlocks.)
+  const XP_PER_LEVEL = 50, xpLevel = (xp) => 1 + Math.floor(xp / XP_PER_LEVEL);
+  const XPS = {
+    dirty: false, since: 0,
+    tick(delta) {                                           // called every frame of a live fight
+      S.xpMs += Math.min(delta, 250); this.dirty = true;     // a long stall (tab asleep) can never count as play time
+      if (S.xpMs >= 60000) { const n = Math.floor(S.xpMs / 60000); S.xpMs -= n * 60000; this.add(n); }
+      this.since += delta; if (this.since > 10000) this.flush();
+    },
+    flush() { this.since = 0; if (this.dirty) { this.dirty = false; save(); } },
+    add(n) { const before = xpLevel(S.xp); S.xp += n; this.dirty = false; this.since = 0; save(); this.paint(); const after = xpLevel(S.xp); if (after > before) this.levelUp(after); },
+    paint() {                                               // the PLAYER LEVEL card in the lobby (created once, updated in place)
+      const lobby = document.getElementById('lobby'); if (!lobby) return;
+      let el = document.getElementById('plv');
+      if (!el) {
+        const st = document.createElement('style');
+        st.textContent = '#plv{position:absolute;left:2%;top:calc(2% + 52px);width:min(34%,190px);box-sizing:border-box;padding:6px 10px 8px;background:rgba(10,12,40,.92);border:2px solid #27e8ff;border-radius:12px;color:#fff;font:bold 12px Arial,sans-serif;pointer-events:none;z-index:2}' +
+          '#plv .t{display:block;color:#27e8ff;font-size:10px;letter-spacing:1px;white-space:nowrap}#plv .r{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin:1px 0 4px;white-space:nowrap}#plv .n{color:#ff8a1f;font:900 14px Arial Black,Arial,sans-serif}' +
+          '#plv .x{font-size:11px;color:#dbe6ff}#plv .b{height:8px;border-radius:5px;background:#05071a;border:1px solid #27e8ff;overflow:hidden}#plv .b i{display:block;height:100%;width:0;background:linear-gradient(90deg,#27e8ff,#ff8a1f);transition:width .4s}' +
+          '#lvlup{position:absolute;left:50%;top:14%;transform:translateX(-50%);z-index:40;pointer-events:none;text-align:center;padding:8px 22px;background:rgba(10,12,40,.94);border:3px solid #ff8a1f;border-radius:14px;box-shadow:0 0 18px rgba(255,138,31,.7);animation:lvup 3.4s ease-out forwards}' +
+          '#lvlup b{display:block;color:#ff8a1f;font:900 12px Arial Black,Arial,sans-serif;letter-spacing:2px}#lvlup span{color:#27e8ff;font:900 22px Arial Black,Arial,sans-serif}' +
+          '@keyframes lvup{0%{opacity:0;transform:translate(-50%,-14px) scale(.9)}10%{opacity:1;transform:translate(-50%,0) scale(1.04)}16%{transform:translate(-50%,0) scale(1)}82%{opacity:1}100%{opacity:0}}' +
+          '@media (max-height:480px){#plv{top:calc(2% + 49px);padding:3px 8px 5px;width:min(30%,150px)}#plv .t{font-size:9px}#plv .n{font-size:12px}#plv .x{font-size:10px}#plv .r{margin:0 0 3px}#plv .b{height:6px}}';
+        document.head.appendChild(st);
+        el = document.createElement('div'); el.id = 'plv'; el.innerHTML = '<b class="t">PLAYER LEVEL</b><div class="r"><span class="n"></span><span class="x"></span></div><div class="b"><i></i></div>';
+        const chip = document.getElementById('btnProfile'); if (chip && chip.parentNode === lobby) chip.insertAdjacentElement('afterend', el); else lobby.appendChild(el);
+      }
+      const lv = xpLevel(S.xp), next = lv * XP_PER_LEVEL, from = next - XP_PER_LEVEL;
+      el.querySelector('.n').textContent = 'LEVEL ' + lv; el.querySelector('.x').textContent = 'XP: ' + S.xp + ' / ' + next; el.querySelector('.b i').style.width = Math.round((S.xp - from) / XP_PER_LEVEL * 100) + '%';
+    },
+    levelUp(lv) {                                           // small banner that never blocks input; the sound is skipped during a live fight
+      const ui = document.getElementById('ui'); if (!ui) return;
+      const old = document.getElementById('lvlup'); if (old) old.remove();
+      const d = document.createElement('div'); d.id = 'lvlup'; d.innerHTML = '<b>LEVEL UP!</b><span>LEVEL ' + lv + '</span>'; ui.appendChild(d); setTimeout(() => { if (d.parentNode) d.remove(); }, 3500);
+      try { if (!document.body.classList.contains('ingame') || BR.over) AUD.sfx('click', null, 'ui'); } catch (e) { /* ignore */ }
+    }
+  };
+  window.addEventListener('pagehide', () => XPS.flush());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) XPS.flush(); });
   // ---- Rocket Launcher achievement: beat the robot on IMPOSSIBLE on EVERY map to unlock it for yourself (Play vs Robot and 1v1) ----
   const MAP_IDS = Object.keys(MAPS);
   const rocketDone = () => MAP_IDS.filter((m) => S.rocketMaps[m] === true).length;
@@ -606,13 +649,15 @@
     const tp = at(0, -1), hp = at(1.5, -17.5), sp = at(2, -3);
     img('t' + id, 0.5, 0.5, tp[0], tp[1], 1, tilt); img('h' + id + (pose.head || 'n'), 0.5, 0.5, hp[0], hp[1], 0.82, tilt);
     const shx = sp[0], shy = sp[1], gx = shx + 10 * Math.cos(ga), gy = shy + 10 * Math.sin(ga);
-    img('w_' + wk, W_.o[0] / 64, W_.o[1] / 20, gx, gy, W_.gs, ga);
-    const arm = (tx, ty, dim, mx) => { const dx = tx - shx, dy = ty - shy, d = Math.hypot(dx, dy), sc = Math.min(mx || 1.5, Math.max(0.6, d / ARM_L)); const src = T.get('a' + id).getSourceImage(), w = src.width / 4 * u * sc, h = src.height / 4 * u;
+    const arm = (tx, ty, dim, mx, ex, part) => { const dx = tx - shx, dy = ty - shy, d = Math.hypot(dx, dy), sc = ex ? Math.min(mx, Math.max(0.6, (d - ARM_HAND) / ARM_SLV)) : Math.min(mx || 1.5, Math.max(0.6, d / ARM_L)); const src = T.get('a' + id).getSourceImage(), w = src.width / 4 * u * sc, h = src.height / 4 * u;
       x.save(); x.translate(cx + shx * u, fy + (shy - 25) * u); x.rotate(Math.atan2(dy, dx)); if (dim) x.filter = 'brightness(.8)';
       const pw = u / 4, sw = src.width, sh = src.height;   // stretched sleeve + unstretched hand (same split as the in-game rig)
-      x.drawImage(src, 0, 0, sw * 0.55, sh, -sw * 0.25 * pw * sc, -0.5 * h, sw * 0.55 * pw * sc, h); x.drawImage(src, sw * 0.5, 0, sw * 0.5, sh, sw * 0.25 * pw * sc, -0.5 * h, sw * 0.5 * pw, h); x.restore(); };
+      if (part !== 'hand') x.drawImage(src, 0, 0, sw * 0.55, sh, -sw * 0.25 * pw * sc, -0.5 * h, sw * 0.55 * pw * sc, h); if (part !== 'sleeve') x.drawImage(src, sw * 0.5, 0, sw * 0.5, sh, sw * (ex ? 0.3 : 0.25) * pw * sc, -0.5 * h, sw * 0.5 * pw, h); x.restore(); };
     const L = (pt) => { const r = R((pt[0] - W_.o[0]) * W_.gs, (pt[1] - W_.o[1]) * W_.gs, ga); return [gx + r[0], gy + r[1]]; };
-    const Hh = L(W_.h), Ss = L(W_.s); arm(Ss[0], Ss[1], true, 2.2); arm(Hh[0], Hh[1], false);
+    const Hh = L(W_.h), Ss = L(W_.s); const two = wk !== 'pistol';
+    if (two) arm(Ss[0], Ss[1], true, 3.2, true, 'sleeve');                       // support arm behind the gun
+    img('w_' + wk, W_.o[0] / 64, W_.o[1] / 20, gx, gy, W_.gs, ga);
+    arm(Ss[0], Ss[1], true, two ? 3.2 : 2.2, two, two ? 'hand' : undefined); arm(Hh[0], Hh[1], false);
     if (pose.flash) { const m = L([W_.m ? W_.m[0] : 62, W_.m ? W_.m[1] : 8]); x.fillStyle = '#ffd24a'; x.beginPath(); const X0 = cx + m[0] * u, Y0 = fy + (m[1] - 25) * u; x.moveTo(X0, Y0 - 9); x.lineTo(X0 + 22, Y0); x.lineTo(X0, Y0 + 9); x.lineTo(X0 + 5, Y0); x.fill(); x.fillStyle = '#fff6c8'; x.beginPath(); x.arc(X0 + 3, Y0, 4, 0, 7); x.fill(); }
     x.restore();
   }
@@ -693,7 +738,7 @@
   $('pLobby').onclick = () => BR.go('Lobby');
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('ingame') && !BR.over && !BR.selecting) { if (performance.now() - PL.lostAt < 250) return; setPause(!paused); } });   // (the same ESC that just released the lock has already paused)
 
-  refreshUI();
+  refreshUI(); XPS.paint();
   if (!S.name) openProfile(true);
 
   // =====================  Procedural art (original cartoon style)  =====================
@@ -994,7 +1039,7 @@
   }
 
   // ---- Jointed rig: head, torso, two legs, two arms and a weapon that follow the aim ----
-  const ARM_L = 10;
+  const ARM_L = 10, ARM_SLV = 4.8, ARM_HAND = 4.8;   // ARM_SLV = length of the sleeve part from the shoulder pivot, ARM_HAND = pivot-free distance from the hand frame's left edge to the hand centre (logical units)
   function makeRig(sc, id, wk, s, depth) {
     const k4 = s / 4;
     const I = (key, ox, oy, d) => sc.add.image(0, 0, key).setOrigin(ox, oy).setScale(k4).setDepth(depth + d);
@@ -1010,11 +1055,13 @@
     const AI = (fr, ox, d) => sc.add.image(0, 0, 'a' + id, fr).setOrigin(ox, 0.5).setScale(k4).setDepth(depth + d);
     R.armB = AI('sl', 0.25 / 0.55, 0.05).setTint(0xd0d0e0); R.hndB = AI('hd', 0, 0.051).setTint(0xd0d0e0);
     R.armF = AI('sl', 0.25 / 0.55, 0.06); R.hndF = AI('hd', 0, 0.061);
+    R.layer = () => R.armB.setDepth(depth + (R.wk === 'pistol' ? 0.05 : 0.035));   // two-handed guns: the support arm passes BEHIND the gun, only its hand is in front, so the gun body stays visible
+    R.layer();
     R.flash = sc.add.image(0, 0, 'flash').setDepth(depth + 0.07).setVisible(false);
     R.cone = sc.add.image(0, 0, 'cone').setOrigin(0, 0.5).setDepth(depth + 0.065).setVisible(false);
     R.lean = 0; R.sq = 0; R.pvy = 0; R.wasG = true;
     R.all = [R.shB, R.thB, R.shF, R.thF, R.torso, R.head, R.gun, R.armB, R.hndB, R.armF, R.hndF, R.flash, R.cone];
-    R.setWeapon = (w) => { R.wk = w; R.gun.setTexture('w_' + w).setOrigin(WA[w].o[0] / 64, WA[w].o[1] / 20).setScale(k4 * WA[w].gs); };
+    R.setWeapon = (w) => { R.wk = w; R.gun.setTexture('w_' + w).setOrigin(WA[w].o[0] / 64, WA[w].o[1] / 20).setScale(k4 * WA[w].gs); R.layer(); };
     R.kick = () => { R.recoil = WA[R.wk].kick; R.flashT = 70; };
     R.tint = (on) => {
       R.all.forEach((p) => { if (p !== R.flash && p !== R.cone) { if (on) p.setTintFill(0xffffff); else p.clearTint(); } });
@@ -1058,11 +1105,13 @@
       const shx = 2 * dir + R.lean * 4, shy = -3 - bob * 0.6 + breathe * 0.5 + sq * 2, gd = 10 - R.recoil, gx = shx + ca * gd, gy = shy + sa * gd;
       P(R.gun, gx, gy, A); R.gun.setFlipY(dir < 0).setVisible(!st.hideGun);
       const L2W = (p) => { const ux = (p[0] - W_.o[0]) * W_.gs, uy = (p[1] - W_.o[1]) * W_.gs * (dir < 0 ? -1 : 1); return [gx + ux * ca - uy * sa, gy + ux * sa + uy * ca]; };
-      const arm = (p, hp, tx, ty, mx) => { const dx = tx - shx, dy = ty - shy, d = Math.hypot(dx, dy), an = Math.atan2(dy, dx), f = Math.min(mx || 1.5, Math.max(0.6, d / ARM_L));
+      const arm = (p, hp, tx, ty, mx, ex) => { const dx = tx - shx, dy = ty - shy, d = Math.hypot(dx, dy), an = Math.atan2(dy, dx);
+        // ex (support hand of a two-handed gun): stretch the sleeve so the HAND lands exactly on the gun's support point (the old rule stopped short and left a second hand next to the grip hand)
+        const f = ex ? Math.min(mx, Math.max(0.6, (d - ARM_HAND) / ARM_SLV)) : Math.min(mx || 1.5, Math.max(0.6, d / ARM_L)), ho = ex ? ARM_SLV * f : 5 * f;
         P(p, shx, shy, an); p.setScale(k4 * f, k4).setFlipY(dir < 0);
-        P(hp, shx + Math.cos(an) * 5 * f, shy + Math.sin(an) * 5 * f, an); hp.setFlipY(dir < 0); };   // hand sits at the end of the stretched sleeve, not stretched itself
+        P(hp, shx + Math.cos(an) * ho, shy + Math.sin(an) * ho, an); hp.setFlipY(dir < 0); };   // hand sits at the end of the stretched sleeve, not stretched itself
       if (st.hideGun) { arm(R.armF, R.hndF, shx + dir, shy + 10); arm(R.armB, R.hndB, shx - dir, shy + 10); }
-      else { const H = L2W(W_.h), S2 = L2W(W_.s); arm(R.armF, R.hndF, H[0], H[1]); arm(R.armB, R.hndB, S2[0], S2[1], 2.2); }
+      else { const H = L2W(W_.h), S2 = L2W(W_.s); arm(R.armF, R.hndF, H[0], H[1]); arm(R.armB, R.hndB, S2[0], S2[1], R.wk === 'pistol' ? 2.2 : 3.2, R.wk !== 'pistol'); }
       const M = L2W(W_.m); R.mx = x + s * M[0]; R.my = y + s * M[1];
       if (R.flashT > 0 && !st.hideGun) { P(R.flash, M[0] + ca * 3, M[1] + sa * 3, A); R.flash.setVisible(true).setAlpha(Math.min(1, R.flashT / 45)).setScale(s * W_.fs / 64); R.flashT -= st.dt; }
       else R.flash.setVisible(false);
@@ -1138,7 +1187,7 @@
       };
       // ----- the lobby socket
       try { lobby = new WebSocket(root + '/ws'); } catch (e) { setTimeout(() => fail('COULD NOT CONNECT TO MATCH SERVER'), 0); return { cancel() {} }; }
-      lobby.onopen = () => { cb.onStatus('searching', waitText); try { lobby.send(JSON.stringify(Object.assign({ name: info.name, gender: info.gender, skin: info.skin, look: info.look }, first))); } catch (e) { fail('COULD NOT CONNECT TO MATCH SERVER'); } };
+      lobby.onopen = () => { cb.onStatus('searching', waitText); try { lobby.send(JSON.stringify(Object.assign({ name: info.name, gender: info.gender, skin: info.skin, look: info.look, lvl: info.lvl }, first))); } catch (e) { fail('COULD NOT CONNECT TO MATCH SERVER'); } };
       lobby.onmessage = (ev) => {
         let m = null; try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (!m || typeof m !== 'object' || closed || matched) return;
@@ -1158,12 +1207,13 @@
       joinRoom(cb, info, code) { return connect(cb, info, { t: 'join', code }, 'JOINING ROOM ' + code + '...'); }
     };
   }
-  const myInfo = () => ({ name: S.name, gender: S.gender, skin: S.skin, look: S.look });
+  const myInfo = () => ({ name: S.name, gender: S.gender, skin: S.skin, look: S.look, lvl: xpLevel(S.xp) });
   // opponent data comes from the network: every field is validated before it is used
   function cleanOpponent(o) {
     if (!o || typeof o !== 'object') return null;
     const g = o.gender === 'female' ? 'F' : 'M', si = Math.max(0, SKINS.findIndex((k) => k.id === o.skin));
-    return { name: typeof o.name === 'string' && o.name.trim() ? o.name.replace(/[^\w \-.]/g, '').slice(0, 12) || 'PLAYER' : 'PLAYER', gender: g === 'F' ? 'female' : 'male', lookId: lookIdFor(g, si, o.look), look: cleanLook(o.look) };
+    return { name: typeof o.name === 'string' && o.name.trim() ? o.name.replace(/[^\w \-.]/g, '').slice(0, 12) || 'PLAYER' : 'PLAYER', gender: g === 'F' ? 'female' : 'male', lookId: lookIdFor(g, si, o.look), look: cleanLook(o.look),
+      lvl: Number.isInteger(o.lvl) && o.lvl >= 1 && o.lvl <= 9999 ? o.lvl : 0 };   // lvl: the opponent's real level when the server passes it on (0 = unknown, then no level is shown)
   }
   const Matchmaking = {
     service: null, handle: null, state: 'idle', priv: false,
@@ -2437,6 +2487,7 @@
         if (this.mp && BR.mpOpponent) ensureLook(BR.mpOpponent.lookId);
         this.player = this.makeFighter(this.px, lookId());
         this.bot = this.makeFighter(this.bx, this.mp && BR.mpOpponent ? BR.mpOpponent.lookId : 'R');
+        this.tags = null; if (this.mp) this.mkTags();
         if (this.mp) { this.bot.remote = true; this.bot.body.setAllowGravity(false); this.bot.remoteGround = true; }
         this.physics.add.collider([this.player, this.bot], this.solids);
         this.physics.add.collider(this.bullets, this.solids, (a, b) => { const bl = a.isBullet ? a : b; this.impact(bl.x, bl.y, 0xffee55); this.boom(bl); bl.destroy(); });
@@ -2937,7 +2988,19 @@
         for (const f of this.mp ? [this.player] : [this.player, this.bot]) this.recover(f);
         for (const b of this.bullets.getChildren().slice()) if (time - b.born > b.life || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) b.destroy();
         for (const f of [this.player, this.bot]) this.animate(f, time, delta);
+        if (this.tags) this.updTags();
+        if (this.state === 'fight' && !paused && !document.hidden && !(this.mp && (this.mpDown || this.mpPeerUntil || this.mpGone || this.mpOver))) XPS.tick(delta);   // 1 XP per minute of live play
         this.drawHud(time);
+      }
+      mkTags() {       // online only: a small name label above each fighter (mine: YOU + my name + level, in cyan; the opponent's real name + level, in orange)
+        const st = (c, bg) => ({ fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '11px', color: c, backgroundColor: bg, padding: { x: 5, y: 2 }, resolution: 2 });
+        this.tags = [this.add.text(0, 0, '', st('#27e8ff', 'rgba(6,34,52,0.88)')).setOrigin(0.5, 1).setDepth(9), this.add.text(0, 0, '', st('#ff9a3c', 'rgba(52,24,6,0.88)')).setOrigin(0.5, 1).setDepth(9)];
+        this.tagTxt = ['', ''];
+      }
+      updTags() {
+        const fs = [this.player, this.bot], o = BR.mpOpponent;
+        const txt = [ 'YOU \u00b7 ' + (S.name || 'PLAYER').toUpperCase() + '  LV ' + xpLevel(S.xp), oppName() + (o && o.lvl ? '  LV ' + o.lvl : '') ];
+        for (let i = 0; i < 2; i++) { const t = this.tags[i], f = fs[i]; if (this.tagTxt[i] !== txt[i]) { this.tagTxt[i] = txt[i]; t.setText(txt[i]); } t.setVisible(!!f.alive); t.setPosition(Math.round(f.x), Math.round(f.y) - 54); }
       }
       animate(f, time, delta) {
         const ground = this.onGround(f); if (ground) f.groundY = f.body.bottom;
