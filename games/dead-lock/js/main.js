@@ -287,13 +287,13 @@
       '-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}' +
       '.touch.ingame #tc.live{display:block}#tc *{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
       '#tc .z{position:absolute;bottom:0;height:68%;pointer-events:auto}#tc .zl{left:0;width:40%}#tc .zr{right:0;width:34%}' +
-      '#tc .base{position:absolute;width:var(--S);height:var(--S);margin:0;border-radius:50%;pointer-events:none;opacity:.55;' +
+      '#tc .base{position:absolute;width:calc(var(--S) * var(--k,1));height:calc(var(--S) * var(--k,1));margin:0;border-radius:50%;pointer-events:none;opacity:.55;' +
       'background:radial-gradient(circle at 50% 40%,rgba(52,56,64,.55),rgba(10,10,14,.65) 72%);border:3px solid rgba(235,238,244,.55);box-shadow:0 4px 10px rgba(0,0,0,.45),inset 0 0 0 2px rgba(0,0,0,.5)}' +
       '#tc .base.on{opacity:.9}#tc .bl{left:max(3%,env(safe-area-inset-left));bottom:7%}#tc .br{right:max(3%,env(safe-area-inset-right));bottom:7%}' +
       '#tc .knob{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22% 0 0 -22%;border-radius:50%;' +
       'background:radial-gradient(circle at 50% 30%,#f4f6fa,#8d939c 60%,#3a3e45);border:2px solid rgba(0,0,0,.6);box-shadow:0 3px 6px rgba(0,0,0,.6)}' +
-      '#tc .fb{position:absolute;width:var(--F);height:var(--F);right:calc(max(3%,env(safe-area-inset-right)) + var(--S) + 14px);bottom:12%;pointer-events:auto;border-radius:50%;' +
-      'font:900 12px Arial,sans-serif;letter-spacing:.5px;color:#fff;text-shadow:0 2px 3px #000;display:flex;align-items:center;justify-content:center;padding:0;' +
+      '#tc .fb{position:absolute;width:calc(var(--F) * var(--k,1));height:calc(var(--F) * var(--k,1));right:calc(max(3%,env(safe-area-inset-right)) + var(--S) + 14px);bottom:12%;pointer-events:auto;border-radius:50%;' +
+      'font-weight:900;font-family:Arial,sans-serif;font-size:calc(var(--F) * var(--k,1) * .22);letter-spacing:.5px;color:#fff;text-shadow:0 2px 3px #000;display:flex;align-items:center;justify-content:center;padding:0;' +
       'border:3px solid rgba(235,238,244,.75);background:radial-gradient(circle at 50% 35%,rgba(150,40,40,.95),rgba(70,12,12,.95) 75%);box-shadow:0 5px 10px rgba(0,0,0,.55),inset 0 0 0 2px rgba(0,0,0,.6);opacity:.9}' +
       '#tc .fb.on{transform:scale(.92);filter:brightness(.8)}';
     document.head.appendChild(st);
@@ -306,9 +306,10 @@
     const zl = root.querySelector('.zl'), zr = root.querySelector('.zr'), bl = root.querySelector('.bl'), br = root.querySelector('.br'), fb = root.querySelector('.fb');
     let raf = 0;
     // one floating stick: zone = where a touch may start, base/knob = its look, cb(nx, ny, active) gets the stick vector (each -1..1, y down)
-    const stick = (zone, base, cb) => {
+    let homeOf = () => {};                                    // set by the HUD layout code below: puts a control back at its saved/original place
+    const stick = (zone, base, cb, key) => {
       const knob = base.firstElementChild; let pid = null, cx = 0, cy = 0, R = 40;
-      const place = () => { base.style.left = base.style.top = base.style.right = base.style.bottom = ''; };
+      const place = () => { homeOf(key); };
       const end = () => { pid = null; place(); base.classList.remove('on'); knob.style.transform = ''; cb(0, 0, false); };
       const vec = (e) => {
         let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy);
@@ -342,16 +343,109 @@
       const u = on && ny < -0.5 && Math.abs(nx) < 1.01;
       if (u && !up) T.jumpEdge = true;
       up = u; T.jump = u ? 1 : 0; if (up && !raf) raf = requestAnimationFrame(loop);
-    });
+    }, 'move');
     // RIGHT: 360-degree aim. Letting go keeps the last direction (no movement, no firing).
     const aim = stick(zr, br, (nx, ny, on) => {
       if (on && Math.hypot(nx, ny) > 0.22) { T.aimAng = Math.atan2(ny, nx); T.aimOn = true; } else T.aimOn = false;
-    });
+    }, 'aim');
     // FIRE: its own pointer, independent of both sticks
     let fp = null;
     const fOff = () => { fp = null; T.fire = 0; fb.classList.remove('on'); };
     fb.addEventListener('pointerdown', (e) => { if (fp !== null) return; e.preventDefault(); fp = e.pointerId; try { fb.setPointerCapture(fp); } catch (x) { /* ignore */ } T.fire = 1; fb.classList.add('on'); });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => fb.addEventListener(ev, (e) => { if (e.pointerId === fp) fOff(); }));
+    // ---- CUSTOMIZE HUD (Settings -> CUSTOMIZE HUD): move + resize each control, saved per device in localStorage ----
+    // Layout format: { move:{x,y,s}, aim:{x,y,s}, fire:{x,y,s} }  x,y = centre as a fraction of the screen (so it scales with any resolution), s = size multiplier.
+    // Only controls the player changed are stored; the others keep the original layout. The editor shows copies of the controls, the real ones stay off (no accidental play).
+    const HKEY = 'bulletrift.hud.v1', HNAME = { move: 'MOVEMENT STICK', aim: 'AIM STICK', fire: 'FIRE BUTTON' }, KEYS = ['move', 'aim', 'fire'];
+    const cl = (v, a, b) => Math.min(b, Math.max(a, v));
+    const loadLay = () => { const out = {}; try { const o = JSON.parse(localStorage.getItem(HKEY) || 'null'); if (o && typeof o === 'object') KEYS.forEach((k) => { const e = o[k]; if (e && isFinite(e.x) && isFinite(e.y) && isFinite(e.s)) out[k] = { x: cl(+e.x, 0, 1), y: cl(+e.y, 0, 1), s: cl(+e.s, 0.6, 1.8) }; }); } catch (x) { /* storage blocked */ } return out; };
+    let LAY = loadLay();
+    const uiEl = document.getElementById('ui');
+    const dims = () => { const r = uiEl.getBoundingClientRect(), vh = window.innerHeight; return { W: r.width || window.innerWidth, H: r.height || window.innerHeight, S: Math.min(112, Math.max(78, vh * 0.23)), F: Math.min(66, Math.max(50, vh * 0.14)) }; };
+    const TOP = 0.3;                                                       // controls stay below the top 30% (score bars / pause buttons)
+    const geo = (k, e, d) => {                                              // centre + size in px, always fully inside the allowed area
+      const sz = (k === 'fire' ? d.F : d.S) * e.s, top = Math.min(d.H * TOP + sz / 2, d.H - sz / 2);
+      const cx = cl(e.x * d.W, sz / 2, d.W - sz / 2), cy = cl(e.y * d.H, top, d.H - sz / 2); return { sz, cx, cy };
+    };
+    const dflt = (k, d) => (k === 'move' ? { x: (0.03 * d.W + d.S / 2) / d.W, y: (d.H * 0.93 - d.S / 2) / d.H, s: 1 } : k === 'aim' ? { x: (d.W * 0.97 - d.S / 2) / d.W, y: (d.H * 0.93 - d.S / 2) / d.H, s: 1 }
+      : { x: (d.W * 0.97 - d.S - 14 - d.F / 2) / d.W, y: (d.H * 0.88 - d.F / 2) / d.H, s: 1 });
+    const els = { move: bl, aim: br, fire: fb }, zones = { move: zl, aim: zr };
+    const setBox = (el, left, top, w, h) => { el.style.right = el.style.bottom = 'auto'; el.style.left = left + 'px'; el.style.top = top + 'px'; if (w) { el.style.width = w + 'px'; el.style.height = h + 'px'; } };
+    const clearBox = (el) => { el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.width = el.style.height = ''; el.style.removeProperty('--k'); };
+    homeOf = (k) => {                                                        // put one real control (and its touch zone) at its saved or original place
+      const el = els[k], e = LAY[k], z = zones[k];
+      if (!e) { clearBox(el); if (z) clearBox(z); return; }
+      const d = dims(), g = geo(k, e, d); el.style.setProperty('--k', e.s); setBox(el, g.cx - g.sz / 2, g.cy - g.sz / 2);
+      if (z) { const p = g.sz * 0.6, l = Math.max(0, g.cx - g.sz / 2 - p), t = Math.max(0, g.cy - g.sz / 2 - p), r2 = Math.min(d.W, g.cx + g.sz / 2 + p), b2 = Math.min(d.H, g.cy + g.sz / 2 + p); setBox(z, l, t, r2 - l, b2 - t); }
+    };
+    const applyAll = () => KEYS.forEach((k) => { if (!els[k].classList.contains('on')) homeOf(k); });
+    applyAll(); window.addEventListener('resize', () => { applyAll(); if (!ed.hidden) drawEd(); });
+    window.addEventListener('orientationchange', () => setTimeout(() => { applyAll(); if (!ed.hidden) drawEd(); }, 250));
+    // ----- the editor screen
+    const es = document.createElement('style');
+    es.textContent = st.textContent.split('#tc ').join('#hudEd ').replace(/\.touch\.ingame #hudEd[^}]*}/g, '') +
+      '#hudEd{position:absolute;inset:0;z-index:30;background:rgba(5,5,24,.82);pointer-events:auto;--S:clamp(78px,23vh,112px);--F:clamp(50px,14vh,66px);touch-action:none;-webkit-user-select:none;user-select:none}' +
+      '#hudEd[hidden]{display:none}#hudEd .base,#hudEd .fb{pointer-events:auto;opacity:.95;cursor:grab;touch-action:none}#hudEd .base.sel,#hudEd .fb.sel{outline:3px dashed #ff8a1f;outline-offset:6px;box-shadow:0 0 20px rgba(255,138,31,.85)}' +
+      '#hudEd .eb{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;width:max-content;max-width:96%;box-sizing:border-box;z-index:2;' +
+      'background:rgba(10,12,40,.94);border:3px solid #27e8ff;border-radius:12px;padding:6px 8px;color:#fff;font:bold 12px Arial,sans-serif}' +
+      '#hudEd .eb .btn{min-height:34px;padding:4px 12px;font-size:12px}#hudEd .eb b{color:#ff8a1f;min-width:104px;text-align:center}#hudEd .eb input[type=range]{width:120px;height:24px;accent-color:#ff8a1f}' +
+      '#hudEd .eb .pm{min-width:34px;padding:4px 0}#hudEd .tag{position:absolute;z-index:3;pointer-events:none;background:#ff8a1f;color:#1a0d00;font:900 11px Arial,sans-serif;padding:2px 8px;border-radius:9px;white-space:nowrap;transform:translateX(-50%)}' +
+      '#hudEd .hint{position:absolute;left:0;right:0;top:42%;text-align:center;color:#bcd7ff;font:12px Arial,sans-serif;pointer-events:none}';
+    document.head.appendChild(es);
+    const ed = document.createElement('div'); ed.id = 'hudEd'; ed.hidden = true;
+    ed.innerHTML = '<div class="eb"><button class="btn sm" id="hBack" type="button">BACK</button><button class="btn sm" id="hReset" type="button">RESET TO DEFAULT</button>' +
+      '<b id="hName">MOVEMENT STICK</b><button class="btn sm pm" id="hMin" type="button">&minus;</button><input id="hSize" type="range" min="60" max="180" step="5" value="100" aria-label="Size"><button class="btn sm pm" id="hPlus" type="button">+</button><span id="hPct" style="min-width:38px;text-align:center">100%</span>' +
+      '<button class="btn sm alt" id="hSave" type="button">SAVE</button></div>' +
+      '<div class="hint">Drag a control to move it. Tap a control to select it, then change its size.</div>' +
+      '<div class="base" data-k="move"><div class="knob"></div></div><div class="base" data-k="aim"><div class="knob"></div></div><button class="fb" data-k="fire" type="button">FIRE</button><div class="tag" id="hTag"></div>';
+    uiEl.appendChild(ed);
+    ['contextmenu', 'selectstart', 'dragstart'].forEach((ev) => ed.addEventListener(ev, (e) => e.preventDefault()));
+    ed.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    const gh = {}; KEYS.forEach((k) => { gh[k] = ed.querySelector('[data-k="' + k + '"]'); });
+    let draft = {}, dirty = {}, selK = 'move';
+    const drawEd = () => {
+      const d = dims();
+      KEYS.forEach((k) => {
+        const e = draft[k], g = geo(k, e, d); e.x = g.cx / d.W; e.y = g.cy / d.H;     // keep the stored value inside the screen
+        gh[k].style.setProperty('--k', e.s); setBox(gh[k], g.cx - g.sz / 2, g.cy - g.sz / 2); gh[k].classList.toggle('sel', k === selK);
+      });
+      const g = geo(selK, draft[selK], d), tag = ed.querySelector('#hTag'); tag.textContent = 'SELECTED: ' + HNAME[selK]; tag.style.left = g.cx + 'px'; tag.style.top = Math.max(2, g.cy - g.sz / 2 - 26) + 'px';
+      ed.querySelector('#hName').textContent = HNAME[selK]; const pct = Math.round(draft[selK].s * 100); ed.querySelector('#hSize').value = pct; ed.querySelector('#hPct').textContent = pct + '%';
+    };
+    const openEd = () => {
+      TC.reset(); const d = dims(); draft = {}; dirty = {}; selK = 'move';
+      KEYS.forEach((k) => { draft[k] = LAY[k] ? Object.assign({}, LAY[k]) : dflt(k, d); });
+      document.getElementById('settings').hidden = true; ed.hidden = false; drawEd();
+    };
+    const closeEd = () => { ed.hidden = true; document.getElementById('settings').hidden = false; };
+    KEYS.forEach((k) => {
+      let pid = null, ox = 0, oy = 0; const el = gh[k];
+      el.addEventListener('pointerdown', (e) => {
+        if (pid !== null) return; e.preventDefault(); pid = e.pointerId; try { el.setPointerCapture(pid); } catch (x) { /* ignore */ }
+        selK = k; const d = dims(), r = uiEl.getBoundingClientRect(), g = geo(k, draft[k], d); ox = e.clientX - r.left - g.cx; oy = e.clientY - r.top - g.cy; drawEd();
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== pid) return; e.preventDefault(); const d = dims(), r = uiEl.getBoundingClientRect();
+        draft[k].x = (e.clientX - r.left - ox) / d.W; draft[k].y = (e.clientY - r.top - oy) / d.H; dirty[k] = true; drawEd();
+      });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => el.addEventListener(ev, (e) => { if (e.pointerId === pid) pid = null; }));
+    });
+    const setSize = (pct) => { draft[selK].s = cl(pct, 60, 180) / 100; dirty[selK] = true; drawEd(); };
+    ed.querySelector('#hSize').addEventListener('input', (e) => setSize(+e.target.value));
+    ed.querySelector('#hMin').addEventListener('click', () => setSize(Math.round(draft[selK].s * 100) - 10));
+    ed.querySelector('#hPlus').addEventListener('click', () => setSize(Math.round(draft[selK].s * 100) + 10));
+    ed.querySelector('#hBack').addEventListener('click', closeEd);                                   // leaves without saving
+    ed.querySelector('#hReset').addEventListener('click', () => {                                    // back to the original layout (also removes the saved one)
+      LAY = {}; try { localStorage.removeItem(HKEY); } catch (x) { /* ignore */ }
+      const d = dims(); KEYS.forEach((k) => { draft[k] = dflt(k, d); }); dirty = {}; applyAll(); drawEd(); toast('HUD reset to default.');
+    });
+    ed.querySelector('#hSave').addEventListener('click', () => {
+      KEYS.forEach((k) => { if (dirty[k]) LAY[k] = { x: +draft[k].x.toFixed(4), y: +draft[k].y.toFixed(4), s: +draft[k].s.toFixed(2) }; });
+      try { localStorage.setItem(HKEY, JSON.stringify(LAY)); } catch (x) { /* ignore */ }
+      applyAll(); closeEd(); toast('HUD layout saved.');
+    });
+    const sc = document.getElementById('sControls');
+    if (sc && sc.parentNode) { const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<button id="sHud" class="btn sm" type="button">CUSTOMIZE HUD</button>'; sc.parentNode.insertAdjacentElement('afterend', row); row.firstChild.addEventListener('click', openEd); }
     // the controls exist only while a fight is live: on the weapon screen, pause, and result screens they vanish and cannot block the menu buttons
     const sync = () => { const on = document.body.classList.contains('ingame') && !BR.over && !BR.selecting && !paused; if (on !== root.classList.contains('live')) { root.classList.toggle('live', on); if (!on) api.reset(); } };
     const api = { reset() { left.end(); aim.end(); fOff(); up = false; T.aimOn = false; } };
