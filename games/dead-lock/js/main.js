@@ -270,7 +270,7 @@
   })();
 
   // ---- Touch state (filled by the on-screen buttons) ----
-  const T = { left: 0, right: 0, jump: 0, fire: 0, jumpEdge: false, afire: 0, reloadEdge: false };   // afire = aim-stick auto-fire, reloadEdge = RELOAD button tapped
+  const T = { left: 0, right: 0, jump: 0, fire: 0, jumpEdge: false, afire: 0, reloadEdge: false, mx: 0 };   // mx = analog run strength 0..1 from the movement stick   // afire = aim-stick auto-fire, reloadEdge = RELOAD button tapped
   const isTouch = window.matchMedia && window.matchMedia('(pointer:coarse)').matches;
   if (isTouch) document.body.classList.add('touch');
 
@@ -289,6 +289,7 @@
       '#tc .z{position:absolute;bottom:0;height:68%;pointer-events:auto}#tc .zl{left:0;width:40%}#tc .zr{right:0;width:34%}' +
       '#tc .base{position:absolute;width:calc(var(--S) * var(--k,1));height:calc(var(--S) * var(--k,1));margin:0;border-radius:50%;pointer-events:none;opacity:var(--o,.55);' +
       'background:radial-gradient(circle at 50% 40%,rgba(52,56,64,.55),rgba(10,10,14,.65) 72%);border:3px solid rgba(235,238,244,.55);box-shadow:0 4px 10px rgba(0,0,0,.45),inset 0 0 0 2px rgba(0,0,0,.5)}' +
+      '#tc .br::after{content:"";position:absolute;left:50%;top:50%;width:calc(var(--th,.7) * 55%);height:calc(var(--th,.7) * 55%);transform:translate(-50%,-50%);border-radius:50%;border:2px dashed rgba(255,138,31,.75);pointer-events:none}' +
       '#tc .base.on{opacity:min(1,calc(var(--o,.55) + .35))}#tc .bl{left:max(3%,env(safe-area-inset-left));bottom:7%}#tc .br{right:max(3%,env(safe-area-inset-right));bottom:7%}' +
       '#tc .knob{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22% 0 0 -22%;border-radius:50%;' +
       'background:radial-gradient(circle at 50% 30%,#f4f6fa,#8d939c 60%,#3a3e45);border:2px solid rgba(0,0,0,.6);box-shadow:0 3px 6px rgba(0,0,0,.6)}' +
@@ -307,8 +308,8 @@
     root.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
     const zl = root.querySelector('.zl'), zr = root.querySelector('.zr'), bl = root.querySelector('.bl'), br = root.querySelector('.br'), rb = root.querySelector('.rb');
     // touch options (not part of the layout): whether the optional RELOAD button is shown
-    const OKEY = 'bulletrift.touchopt.v1', PREF = { reload: 1 };
-    try { const o = JSON.parse(localStorage.getItem(OKEY) || 'null'); if (o && typeof o === 'object') { PREF.reload = o.reload === 0 ? 0 : 1; } } catch (x) { /* storage blocked */ }
+    const OKEY = 'bulletrift.touchopt.v1', PREF = { reload: 1, fz: 1 }, FZ = [0.55, 0.7, 0.85], FZN = ['NEAR', 'MEDIUM', 'FAR'];   // fz = firing threshold (how far out the aim stick must be pushed to shoot)
+    try { const o = JSON.parse(localStorage.getItem(OKEY) || 'null'); if (o && typeof o === 'object') { PREF.reload = o.reload === 0 ? 0 : 1; PREF.fz = (o.fz === 0 || o.fz === 2) ? o.fz : 1; } } catch (x) { /* storage blocked */ }
     let refreshOpts = () => {};   // set once the Settings buttons exist
     const savePref = () => { try { localStorage.setItem(OKEY, JSON.stringify(PREF)); } catch (x) { /* ignore */ } };
     let raf = 0;
@@ -346,15 +347,18 @@
     let up = false;
     const loop = () => { raf = 0; if (up) { T.jumpEdge = true; raf = requestAnimationFrame(loop); } };
     const left = stick(zl, bl, (nx, ny, on) => {
-      T.left = on && nx < -0.28 ? 1 : 0; T.right = on && nx > 0.28 ? 1 : 0;
+      T.left = on && nx < -0.15 ? 1 : 0; T.right = on && nx > 0.15 ? 1 : 0;      // small dead zone; how far you push sets the speed (T.mx)
+      T.mx = on ? Math.min(1, Math.max(0, (Math.abs(nx) - 0.15) / 0.75)) : 0;
       const u = on && ny < -0.5 && Math.abs(nx) < 1.01;
       if (u && !up) T.jumpEdge = true;
       up = u; T.jump = u ? 1 : 0; if (up && !raf) raf = requestAnimationFrame(loop);
     }, 'move');
     // RIGHT: 360-degree aim. Letting go keeps the last direction (no movement, no firing).
     const aim = stick(zr, br, (nx, ny, on) => {
-      if (on && Math.hypot(nx, ny) > 0.22) { T.aimAng = Math.atan2(ny, nx); T.aimOn = true; } else T.aimOn = false;
-      T.afire = (on && Math.hypot(nx, ny) > 0.22) ? 1 : 0;      // the aim stick also shoots: held off-centre = firing continuously, released = stop (same dead zone as aiming)
+      const mg = Math.hypot(nx, ny);
+      if (on && mg > 0.18) { T.aimAng = Math.atan2(ny, nx); T.aimOn = true; } else T.aimOn = false;      // inner zone (past the small dead zone): aim only, no shots
+      const th = FZ[PREF.fz] || FZ[1];                                                                  // outer zone: past the firing threshold the stick also shoots; a small gap stops flicker at the edge
+      T.afire = (on && mg > (T.afire ? th - 0.06 : th)) ? 1 : 0;
     }, 'aim');
     // RELOAD: one tap = the game's own reload (same as pressing R); its own pointer, independent of both sticks
     let rp = null;
@@ -462,9 +466,10 @@
     });
     const sc = document.getElementById('sControls');
     if (sc && sc.parentNode) { const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<button id="sHud" class="btn sm" type="button">CUSTOMIZE HUD</button>'; sc.parentNode.insertAdjacentElement('afterend', row); row.firstChild.addEventListener('click', () => openEd('settings'));
-      const r3 = document.createElement('div'); r3.className = 'row'; r3.innerHTML = '<button id="sRelB" class="btn sm" type="button"></button>';
+      const r3 = document.createElement('div'); r3.className = 'row'; r3.innerHTML = '<button id="sRelB" class="btn sm" type="button"></button><button id="sFz" class="btn sm" type="button"></button>';
       row.insertAdjacentElement('afterend', r3);
-      const lab = () => { $('sRelB').textContent = 'RELOAD BUTTON: ' + (PREF.reload ? 'ON' : 'OFF'); };
+      const lab = () => { $('sRelB').textContent = 'RELOAD BUTTON: ' + (PREF.reload ? 'ON' : 'OFF'); $('sFz').textContent = 'FIRE ZONE: ' + FZN[PREF.fz]; root.style.setProperty('--th', FZ[PREF.fz]); };
+      $('sFz').addEventListener('click', () => { PREF.fz = (PREF.fz + 1) % 3; savePref(); lab(); });
       $('sRelB').addEventListener('click', () => { PREF.reload = PREF.reload ? 0 : 1; savePref(); applyVis(); lab(); });
       lab(); refreshOpts = lab;
       const cb = document.getElementById('cBack');   // Settings > CONTROLS > EDIT HUD
@@ -472,7 +477,7 @@
     }
     // the controls exist only while a fight is live: on the weapon screen, pause, and result screens they vanish and cannot block the menu buttons
     const sync = () => { const on = document.body.classList.contains('ingame') && !BR.over && !BR.selecting && !paused; if (on !== root.classList.contains('live')) { root.classList.toggle('live', on); if (!on) api.reset(); } };
-    const api = { reset() { left.end(); aim.end(); rOff(); up = false; T.aimOn = false; T.afire = 0; T.reloadEdge = false; } };
+    const api = { reset() { left.end(); aim.end(); rOff(); up = false; T.aimOn = false; T.afire = 0; T.mx = 0; T.reloadEdge = false; } };
     setInterval(sync, 80);
     return api;
   })();
@@ -2941,17 +2946,11 @@
         f.rig.update(f.x, f.y, { aim: f.aim, vx: f.body.velocity.x, vy: f.body.velocity.y, ground, t: time, dt: delta, rot: f.rot, pose: f.pose, dead: !f.alive, hideGun: !f.alive, head, reload: f.reloadUntil ? 1 - (f.reloadUntil - time) / WEAPONS[f.wk].reload : 0 });
         f.shadow.setPosition(f.x, f.groundY + 1).setAlpha(ground ? 0.32 : 0.16).setScale(ground ? 1 : 0.75);
       }
-      touchReticle(p, live) {      // small crosshair in front of the player while the aim stick is held
-        if (!this.tcR || !this.tcR.active) { this.tcR = this.add.graphics().setDepth(15); }
-        const g = this.tcR; g.clear();
-        if (!live || !T.aimOn) return;
-        const x = p.x + Math.cos(p.aim) * 120, y = p.y - 19 + Math.sin(p.aim) * 120;
-        g.lineStyle(2, 0xffffff, 0.85); g.strokeCircle(x, y, 9); g.lineBetween(x - 15, y, x - 5, y); g.lineBetween(x + 5, y, x + 15, y); g.lineBetween(x, y - 15, x, y - 5); g.lineBetween(x, y + 5, x, y + 15);
-      }
       updatePlayer(time, ptr) {
         const p = this.player, k = this.keys, ground = this.onGround(p), live = p.alive && this.state === 'fight';
         let dir = 0;
         if (live) dir = ((k.D.isDown || k.RIGHT.isDown || T.right) ? 1 : 0) - ((k.A.isDown || k.LEFT.isDown || T.left) ? 1 : 0);
+        if (isTouch) { const tch = live && !(k.D.isDown || k.RIGHT.isDown || k.A.isDown || k.LEFT.isDown) && (T.left || T.right); p.body.maxVelocity.x = tch ? P.maxSpeed * Math.max(0.2, T.mx) : P.maxSpeed; }   // touch: a half push runs at about half speed
         p.setAccelerationX(dir * (ground ? P.accel : P.airAccel));
         AUD.run(live && !paused && ground && dir !== 0 && Math.abs(p.body.velocity.x) > 30);   // running sound only while actually running on the ground (not idle, airborne, dead, paused or between rounds)
         const jump = Phaser.Input.Keyboard.JustDown(k.W) | Phaser.Input.Keyboard.JustDown(k.SPACE) | Phaser.Input.Keyboard.JustDown(k.UP) | T.jumpEdge; T.jumpEdge = false;
@@ -2959,7 +2958,6 @@
         if (!p.alive) return;
         const tg = (isTouch || !M.has) ? [this.bot.x, this.bot.y] : worldPointer(this);
         p.aim = (isTouch && T.aimAng !== null) ? T.aimAng : Phaser.Math.Angle.Between(p.x - 0, p.y - 19, tg[0], tg[1]);
-        if (isTouch) this.touchReticle(p, live);
         if (live && (Phaser.Input.Keyboard.JustDown(k.R) || T.reloadEdge)) this.reload(p, time);
         T.reloadEdge = false;
         if (M.latch && performance.now() - M.latchAt > 200) M.latch = false;      // a click that could not fire (cooldown/reload) expires
