@@ -270,7 +270,7 @@
   })();
 
   // ---- Touch state (filled by the on-screen buttons) ----
-  const T = { left: 0, right: 0, jump: 0, fire: 0, jumpEdge: false };
+  const T = { left: 0, right: 0, jump: 0, fire: 0, jumpEdge: false, afire: 0, reloadEdge: false };   // afire = aim-stick auto-fire, reloadEdge = RELOAD button tapped
   const isTouch = window.matchMedia && window.matchMedia('(pointer:coarse)').matches;
   if (isTouch) document.body.classList.add('touch');
 
@@ -287,23 +287,30 @@
       '-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}' +
       '.touch.ingame #tc.live{display:block}#tc *{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
       '#tc .z{position:absolute;bottom:0;height:68%;pointer-events:auto}#tc .zl{left:0;width:40%}#tc .zr{right:0;width:34%}' +
-      '#tc .base{position:absolute;width:calc(var(--S) * var(--k,1));height:calc(var(--S) * var(--k,1));margin:0;border-radius:50%;pointer-events:none;opacity:.55;' +
+      '#tc .base{position:absolute;width:calc(var(--S) * var(--k,1));height:calc(var(--S) * var(--k,1));margin:0;border-radius:50%;pointer-events:none;opacity:var(--o,.55);' +
       'background:radial-gradient(circle at 50% 40%,rgba(52,56,64,.55),rgba(10,10,14,.65) 72%);border:3px solid rgba(235,238,244,.55);box-shadow:0 4px 10px rgba(0,0,0,.45),inset 0 0 0 2px rgba(0,0,0,.5)}' +
-      '#tc .base.on{opacity:.9}#tc .bl{left:max(3%,env(safe-area-inset-left));bottom:7%}#tc .br{right:max(3%,env(safe-area-inset-right));bottom:7%}' +
+      '#tc .base.on{opacity:min(1,calc(var(--o,.55) + .35))}#tc .bl{left:max(3%,env(safe-area-inset-left));bottom:7%}#tc .br{right:max(3%,env(safe-area-inset-right));bottom:7%}' +
       '#tc .knob{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22% 0 0 -22%;border-radius:50%;' +
       'background:radial-gradient(circle at 50% 30%,#f4f6fa,#8d939c 60%,#3a3e45);border:2px solid rgba(0,0,0,.6);box-shadow:0 3px 6px rgba(0,0,0,.6)}' +
       '#tc .fb{position:absolute;width:calc(var(--F) * var(--k,1));height:calc(var(--F) * var(--k,1));right:calc(max(3%,env(safe-area-inset-right)) + var(--S) + 14px);bottom:12%;pointer-events:auto;border-radius:50%;' +
       'font-weight:900;font-family:Arial,sans-serif;font-size:calc(var(--F) * var(--k,1) * .22);letter-spacing:.5px;color:#fff;text-shadow:0 2px 3px #000;display:flex;align-items:center;justify-content:center;padding:0;' +
-      'border:3px solid rgba(235,238,244,.75);background:radial-gradient(circle at 50% 35%,rgba(150,40,40,.95),rgba(70,12,12,.95) 75%);box-shadow:0 5px 10px rgba(0,0,0,.55),inset 0 0 0 2px rgba(0,0,0,.6);opacity:.9}' +
+      'border:3px solid rgba(235,238,244,.75);background:radial-gradient(circle at 50% 35%,rgba(150,40,40,.95),rgba(70,12,12,.95) 75%);box-shadow:0 5px 10px rgba(0,0,0,.55),inset 0 0 0 2px rgba(0,0,0,.6);opacity:var(--o,.9)}' +
+      '#tc .rb{bottom:calc(12% + var(--F) * 1.2);background:radial-gradient(circle at 50% 35%,rgba(40,100,170,.95),rgba(10,28,62,.95) 75%);font-size:calc(var(--F) * var(--k,1) * .16)}' +
       '#tc .fb.on{transform:scale(.92);filter:brightness(.8)}';
     document.head.appendChild(st);
     const root = document.createElement('div'); root.id = 'tc';
-    root.innerHTML = '<div class="z zl"></div><div class="z zr"></div><div class="base bl"><div class="knob"></div></div><div class="base br"><div class="knob"></div></div><button class="fb" type="button" aria-label="Fire">FIRE</button>';
+    const offCss = '#tc .off{display:none!important}';
+    root.innerHTML = '<div class="z zl"></div><div class="z zr"></div><div class="base bl"><div class="knob"></div></div><div class="base br"><div class="knob"></div></div><button class="fb" type="button" aria-label="Fire">FIRE</button><button class="fb rb" type="button" aria-label="Reload">RELOAD</button>';
     document.getElementById('ui').appendChild(root);
     ['contextmenu', 'selectstart', 'dragstart', 'gesturestart'].forEach((ev) => root.addEventListener(ev, (e) => e.preventDefault()));
     root.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     root.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
-    const zl = root.querySelector('.zl'), zr = root.querySelector('.zr'), bl = root.querySelector('.bl'), br = root.querySelector('.br'), fb = root.querySelector('.fb');
+    const zl = root.querySelector('.zl'), zr = root.querySelector('.zr'), bl = root.querySelector('.bl'), br = root.querySelector('.br'), fb = root.querySelector('.fb'), rb = root.querySelector('.rb');
+    // touch options (not part of the layout): aim-stick auto-fire, and whether the optional FIRE / RELOAD buttons are shown
+    const OKEY = 'bulletrift.touchopt.v1', PREF = { auto: 0, fire: 1, reload: 1 };
+    try { const o = JSON.parse(localStorage.getItem(OKEY) || 'null'); if (o && typeof o === 'object') { PREF.auto = o.auto ? 1 : 0; PREF.fire = o.fire === 0 ? 0 : 1; PREF.reload = o.reload === 0 ? 0 : 1; } } catch (x) { /* storage blocked */ }
+    let refreshOpts = () => {};   // set once the Settings buttons exist
+    const savePref = () => { try { localStorage.setItem(OKEY, JSON.stringify(PREF)); } catch (x) { /* ignore */ } };
     let raf = 0;
     // one floating stick: zone = where a touch may start, base/knob = its look, cb(nx, ny, active) gets the stick vector (each -1..1, y down)
     let homeOf = () => {};                                    // set by the HUD layout code below: puts a control back at its saved/original place
@@ -347,77 +354,88 @@
     // RIGHT: 360-degree aim. Letting go keeps the last direction (no movement, no firing).
     const aim = stick(zr, br, (nx, ny, on) => {
       if (on && Math.hypot(nx, ny) > 0.22) { T.aimAng = Math.atan2(ny, nx); T.aimOn = true; } else T.aimOn = false;
+      T.afire = (PREF.auto && on && Math.hypot(nx, ny) > 0.92) ? 1 : 0;      // AIM STICK AUTO-FIRE: only when pushed to the outer ring
     }, 'aim');
     // FIRE: its own pointer, independent of both sticks
     let fp = null;
     const fOff = () => { fp = null; T.fire = 0; fb.classList.remove('on'); };
     fb.addEventListener('pointerdown', (e) => { if (fp !== null) return; e.preventDefault(); fp = e.pointerId; try { fb.setPointerCapture(fp); } catch (x) { /* ignore */ } T.fire = 1; fb.classList.add('on'); });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => fb.addEventListener(ev, (e) => { if (e.pointerId === fp) fOff(); }));
+    // RELOAD: one tap = the game's own reload (same as pressing R); its own pointer, independent of both sticks
+    let rp = null;
+    const rOff = () => { rp = null; rb.classList.remove('on'); };
+    rb.addEventListener('pointerdown', (e) => { if (rp !== null) return; e.preventDefault(); rp = e.pointerId; try { rb.setPointerCapture(rp); } catch (x) { /* ignore */ } T.reloadEdge = true; rb.classList.add('on'); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => rb.addEventListener(ev, (e) => { if (e.pointerId === rp) rOff(); }));
     // ---- CUSTOMIZE HUD (Settings -> CUSTOMIZE HUD): move + resize each control, saved per device in localStorage ----
     // Layout format: { move:{x,y,s}, aim:{x,y,s}, fire:{x,y,s} }  x,y = centre as a fraction of the screen (so it scales with any resolution), s = size multiplier.
     // Only controls the player changed are stored; the others keep the original layout. The editor shows copies of the controls, the real ones stay off (no accidental play).
-    const HKEY = 'bulletrift.hud.v1', HNAME = { move: 'MOVEMENT STICK', aim: 'AIM STICK', fire: 'FIRE BUTTON' }, KEYS = ['move', 'aim', 'fire'];
+    const HKEY = 'bulletrift.hud.v1', HNAME = { move: 'MOVEMENT STICK', aim: 'AIM STICK', fire: 'FIRE BUTTON', reload: 'RELOAD BUTTON' }, KEYS = ['move', 'aim', 'fire', 'reload'], DO = { move: 0.55, aim: 0.55, fire: 0.9, reload: 0.9 };
     const cl = (v, a, b) => Math.min(b, Math.max(a, v));
-    const loadLay = () => { const out = {}; try { const o = JSON.parse(localStorage.getItem(HKEY) || 'null'); if (o && typeof o === 'object') KEYS.forEach((k) => { const e = o[k]; if (e && isFinite(e.x) && isFinite(e.y) && isFinite(e.s)) out[k] = { x: cl(+e.x, 0, 1), y: cl(+e.y, 0, 1), s: cl(+e.s, 0.6, 1.8) }; }); } catch (x) { /* storage blocked */ } return out; };
+    const loadLay = () => { const out = {}; try { const o = JSON.parse(localStorage.getItem(HKEY) || 'null'); if (o && typeof o === 'object') KEYS.forEach((k) => { const e = o[k]; if (e && isFinite(e.x) && isFinite(e.y) && isFinite(e.s)) out[k] = { x: cl(+e.x, 0, 1), y: cl(+e.y, 0, 1), s: cl(+e.s, 0.6, 1.8), o: isFinite(e.o) ? cl(+e.o, 0.2, 1) : DO[k] }; }); } catch (x) { /* storage blocked */ } return out; };
     let LAY = loadLay();
     const uiEl = document.getElementById('ui');
     const dims = () => { const r = uiEl.getBoundingClientRect(), vh = window.innerHeight; return { W: r.width || window.innerWidth, H: r.height || window.innerHeight, S: Math.min(112, Math.max(78, vh * 0.23)), F: Math.min(66, Math.max(50, vh * 0.14)) }; };
     const TOP = 0.3;                                                       // controls stay below the top 30% (score bars / pause buttons)
     const geo = (k, e, d) => {                                              // centre + size in px, always fully inside the allowed area
-      const sz = (k === 'fire' ? d.F : d.S) * e.s, top = Math.min(d.H * TOP + sz / 2, d.H - sz / 2);
+      const sz = (k === 'fire' || k === 'reload' ? d.F : d.S) * e.s, top = Math.min(d.H * TOP + sz / 2, d.H - sz / 2);
       const cx = cl(e.x * d.W, sz / 2, d.W - sz / 2), cy = cl(e.y * d.H, top, d.H - sz / 2); return { sz, cx, cy };
     };
-    const dflt = (k, d) => (k === 'move' ? { x: (0.03 * d.W + d.S / 2) / d.W, y: (d.H * 0.93 - d.S / 2) / d.H, s: 1 } : k === 'aim' ? { x: (d.W * 0.97 - d.S / 2) / d.W, y: (d.H * 0.93 - d.S / 2) / d.H, s: 1 }
-      : { x: (d.W * 0.97 - d.S - 14 - d.F / 2) / d.W, y: (d.H * 0.88 - d.F / 2) / d.H, s: 1 });
-    const els = { move: bl, aim: br, fire: fb }, zones = { move: zl, aim: zr };
+    const dflt = (k, d) => Object.assign(k === 'move' ? { x: (0.03 * d.W + d.S / 2) / d.W, y: (d.H * 0.93 - d.S / 2) / d.H, s: 1 } : k === 'aim' ? { x: (d.W * 0.97 - d.S / 2) / d.W, y: (d.H * 0.93 - d.S / 2) / d.H, s: 1 }
+      : k === 'fire' ? { x: (d.W * 0.97 - d.S - 14 - d.F / 2) / d.W, y: (d.H * 0.88 - d.F / 2) / d.H, s: 1 }
+      : { x: (d.W * 0.97 - d.S - 14 - d.F / 2) / d.W, y: (d.H * 0.88 - d.F * 1.2 - d.F / 2) / d.H, s: 1 }, { o: DO[k] });
+    const els = { move: bl, aim: br, fire: fb, reload: rb }, zones = { move: zl, aim: zr };
     const setBox = (el, left, top, w, h) => { el.style.right = el.style.bottom = 'auto'; el.style.left = left + 'px'; el.style.top = top + 'px'; if (w) { el.style.width = w + 'px'; el.style.height = h + 'px'; } };
-    const clearBox = (el) => { el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.width = el.style.height = ''; el.style.removeProperty('--k'); };
+    const clearBox = (el) => { el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.width = el.style.height = ''; el.style.removeProperty('--k'); el.style.removeProperty('--o'); };
     homeOf = (k) => {                                                        // put one real control (and its touch zone) at its saved or original place
       const el = els[k], e = LAY[k], z = zones[k];
       if (!e) { clearBox(el); if (z) clearBox(z); return; }
-      const d = dims(), g = geo(k, e, d); el.style.setProperty('--k', e.s); setBox(el, g.cx - g.sz / 2, g.cy - g.sz / 2);
+      const d = dims(), g = geo(k, e, d); el.style.setProperty('--k', e.s); el.style.setProperty('--o', e.o); setBox(el, g.cx - g.sz / 2, g.cy - g.sz / 2);
       if (z) { const p = g.sz * 0.6, l = Math.max(0, g.cx - g.sz / 2 - p), t = Math.max(0, g.cy - g.sz / 2 - p), r2 = Math.min(d.W, g.cx + g.sz / 2 + p), b2 = Math.min(d.H, g.cy + g.sz / 2 + p); setBox(z, l, t, r2 - l, b2 - t); }
     };
-    const applyAll = () => KEYS.forEach((k) => { if (!els[k].classList.contains('on')) homeOf(k); });
+    const applyVis = () => { fb.classList.toggle('off', !PREF.fire); rb.classList.toggle('off', !PREF.reload); if (!PREF.fire) fOff(); if (!PREF.reload) rOff(); };
+    const applyAll = () => { KEYS.forEach((k) => { if (!els[k].classList.contains('on')) homeOf(k); }); applyVis(); };
     applyAll(); window.addEventListener('resize', () => { applyAll(); if (!ed.hidden) drawEd(); });
     window.addEventListener('orientationchange', () => setTimeout(() => { applyAll(); if (!ed.hidden) drawEd(); }, 250));
     // ----- the editor screen
     const es = document.createElement('style');
     es.textContent = st.textContent.split('#tc ').join('#hudEd ').replace(/\.touch\.ingame #hudEd[^}]*}/g, '') +
       '#hudEd{position:absolute;inset:0;z-index:30;background:rgba(5,5,24,.82);pointer-events:auto;--S:clamp(78px,23vh,112px);--F:clamp(50px,14vh,66px);touch-action:none;-webkit-user-select:none;user-select:none}' +
-      '#hudEd[hidden]{display:none}#hudEd .base,#hudEd .fb{pointer-events:auto;opacity:.95;cursor:grab;touch-action:none}#hudEd .base.sel,#hudEd .fb.sel{outline:3px dashed #ff8a1f;outline-offset:6px;box-shadow:0 0 20px rgba(255,138,31,.85)}' +
+      '#hudEd[hidden]{display:none}#hudEd .base,#hudEd .fb{pointer-events:auto;opacity:max(.6,var(--o,.95));cursor:grab;touch-action:none}#hudEd .dim{opacity:.3!important;border-style:dashed!important}#hudEd .base.sel,#hudEd .fb.sel{outline:3px dashed #ff8a1f;outline-offset:6px;box-shadow:0 0 20px rgba(255,138,31,.85)}' +
       '#hudEd .eb{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;width:max-content;max-width:96%;box-sizing:border-box;z-index:2;' +
       'background:rgba(10,12,40,.94);border:3px solid #27e8ff;border-radius:12px;padding:6px 8px;color:#fff;font:bold 12px Arial,sans-serif}' +
-      '#hudEd .eb .btn{min-height:34px;padding:4px 12px;font-size:12px}#hudEd .eb b{color:#ff8a1f;min-width:104px;text-align:center}#hudEd .eb input[type=range]{width:120px;height:24px;accent-color:#ff8a1f}' +
+      '#hudEd .eb .btn{min-height:34px;padding:4px 12px;font-size:12px}#hudEd .eb b{color:#ff8a1f;min-width:104px;text-align:center}#hudEd .eb input[type=range]{width:110px;height:24px;accent-color:#ff8a1f}#hudEd .eb .lb{color:#bcd7ff;font-size:11px}' +
       '#hudEd .eb .pm{min-width:34px;padding:4px 0}#hudEd .tag{position:absolute;z-index:3;pointer-events:none;background:#ff8a1f;color:#1a0d00;font:900 11px Arial,sans-serif;padding:2px 8px;border-radius:9px;white-space:nowrap;transform:translateX(-50%)}' +
       '#hudEd .hint{position:absolute;left:0;right:0;top:42%;text-align:center;color:#bcd7ff;font:12px Arial,sans-serif;pointer-events:none}';
-    document.head.appendChild(es);
+    document.head.appendChild(es); st.textContent += offCss;
     const ed = document.createElement('div'); ed.id = 'hudEd'; ed.hidden = true;
     ed.innerHTML = '<div class="eb"><button class="btn sm" id="hBack" type="button">BACK</button><button class="btn sm" id="hReset" type="button">RESET TO DEFAULT</button>' +
       '<b id="hName">MOVEMENT STICK</b><button class="btn sm pm" id="hMin" type="button">&minus;</button><input id="hSize" type="range" min="60" max="180" step="5" value="100" aria-label="Size"><button class="btn sm pm" id="hPlus" type="button">+</button><span id="hPct" style="min-width:38px;text-align:center">100%</span>' +
+      '<span style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap"><span class="lb">OPACITY</span><input id="hOp" type="range" min="20" max="100" step="5" value="90" aria-label="Opacity"><span id="hOpv" style="min-width:34px;text-align:center">90%</span></span><button class="btn sm" id="hVis" type="button">SHOWN: ON</button>' +
       '<button class="btn sm alt" id="hSave" type="button">SAVE</button></div>' +
       '<div class="hint">Drag a control to move it. Tap a control to select it, then change its size.</div>' +
-      '<div class="base" data-k="move"><div class="knob"></div></div><div class="base" data-k="aim"><div class="knob"></div></div><button class="fb" data-k="fire" type="button">FIRE</button><div class="tag" id="hTag"></div>';
+      '<div class="base" data-k="move"><div class="knob"></div></div><div class="base" data-k="aim"><div class="knob"></div></div><button class="fb" data-k="fire" type="button">FIRE</button><button class="fb rb" data-k="reload" type="button">RELOAD</button><div class="tag" id="hTag"></div>';
     uiEl.appendChild(ed);
     ['contextmenu', 'selectstart', 'dragstart'].forEach((ev) => ed.addEventListener(ev, (e) => e.preventDefault()));
     ed.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
     const gh = {}; KEYS.forEach((k) => { gh[k] = ed.querySelector('[data-k="' + k + '"]'); });
-    let draft = {}, dirty = {}, selK = 'move';
+    let draft = {}, dirty = {}, selK = 'move', draftV = { fire: 1, reload: 1 }, retTo = 'settings';
     const drawEd = () => {
       const d = dims();
       KEYS.forEach((k) => {
         const e = draft[k], g = geo(k, e, d); e.x = g.cx / d.W; e.y = g.cy / d.H;     // keep the stored value inside the screen
-        gh[k].style.setProperty('--k', e.s); setBox(gh[k], g.cx - g.sz / 2, g.cy - g.sz / 2); gh[k].classList.toggle('sel', k === selK);
+        gh[k].style.setProperty('--k', e.s); gh[k].style.setProperty('--o', e.o); setBox(gh[k], g.cx - g.sz / 2, g.cy - g.sz / 2); gh[k].classList.toggle('sel', k === selK); gh[k].classList.toggle('dim', (k === 'fire' || k === 'reload') && !draftV[k]);
       });
       const g = geo(selK, draft[selK], d), tag = ed.querySelector('#hTag'); tag.textContent = 'SELECTED: ' + HNAME[selK]; tag.style.left = g.cx + 'px'; tag.style.top = Math.max(2, g.cy - g.sz / 2 - 26) + 'px';
       ed.querySelector('#hName').textContent = HNAME[selK]; const pct = Math.round(draft[selK].s * 100); ed.querySelector('#hSize').value = pct; ed.querySelector('#hPct').textContent = pct + '%';
+      const op = Math.round(draft[selK].o * 100); ed.querySelector('#hOp').value = op; ed.querySelector('#hOpv').textContent = op + '%';
+      const hv = ed.querySelector('#hVis'), opt = selK === 'fire' || selK === 'reload'; hv.disabled = !opt; hv.textContent = opt ? 'SHOWN: ' + (draftV[selK] ? 'ON' : 'OFF') : 'ALWAYS ON';
     };
-    const openEd = () => {
-      TC.reset(); const d = dims(); draft = {}; dirty = {}; selK = 'move';
+    const openEd = (from) => {
+      TC.reset(); const d = dims(); draft = {}; dirty = {}; selK = 'move'; draftV = { fire: PREF.fire, reload: PREF.reload }; retTo = from || 'settings';
       KEYS.forEach((k) => { draft[k] = LAY[k] ? Object.assign({}, LAY[k]) : dflt(k, d); });
-      document.getElementById('settings').hidden = true; ed.hidden = false; drawEd();
+      document.getElementById(retTo).hidden = true; ed.hidden = false; drawEd();
     };
-    const closeEd = () => { ed.hidden = true; document.getElementById('settings').hidden = false; };
+    const closeEd = () => { ed.hidden = true; document.getElementById(retTo).hidden = false; };
     KEYS.forEach((k) => {
       let pid = null, ox = 0, oy = 0; const el = gh[k];
       el.addEventListener('pointerdown', (e) => {
@@ -430,6 +448,8 @@
       });
       ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => el.addEventListener(ev, (e) => { if (e.pointerId === pid) pid = null; }));
     });
+    ed.querySelector('#hOp').addEventListener('input', (e) => { draft[selK].o = cl(+e.target.value, 20, 100) / 100; dirty[selK] = true; drawEd(); });
+    ed.querySelector('#hVis').addEventListener('click', () => { if (selK === 'fire' || selK === 'reload') { draftV[selK] = draftV[selK] ? 0 : 1; drawEd(); } });
     const setSize = (pct) => { draft[selK].s = cl(pct, 60, 180) / 100; dirty[selK] = true; drawEd(); };
     ed.querySelector('#hSize').addEventListener('input', (e) => setSize(+e.target.value));
     ed.querySelector('#hMin').addEventListener('click', () => setSize(Math.round(draft[selK].s * 100) - 10));
@@ -437,18 +457,31 @@
     ed.querySelector('#hBack').addEventListener('click', closeEd);                                   // leaves without saving
     ed.querySelector('#hReset').addEventListener('click', () => {                                    // back to the original layout (also removes the saved one)
       LAY = {}; try { localStorage.removeItem(HKEY); } catch (x) { /* ignore */ }
+      PREF.fire = PREF.reload = 1; draftV = { fire: 1, reload: 1 }; savePref(); refreshOpts();
       const d = dims(); KEYS.forEach((k) => { draft[k] = dflt(k, d); }); dirty = {}; applyAll(); drawEd(); toast('HUD reset to default.');
     });
     ed.querySelector('#hSave').addEventListener('click', () => {
-      KEYS.forEach((k) => { if (dirty[k]) LAY[k] = { x: +draft[k].x.toFixed(4), y: +draft[k].y.toFixed(4), s: +draft[k].s.toFixed(2) }; });
+      KEYS.forEach((k) => { if (dirty[k]) LAY[k] = { x: +draft[k].x.toFixed(4), y: +draft[k].y.toFixed(4), s: +draft[k].s.toFixed(2), o: +draft[k].o.toFixed(2) }; });
+      PREF.fire = draftV.fire; PREF.reload = draftV.reload; savePref();
       try { localStorage.setItem(HKEY, JSON.stringify(LAY)); } catch (x) { /* ignore */ }
       applyAll(); closeEd(); toast('HUD layout saved.');
     });
     const sc = document.getElementById('sControls');
-    if (sc && sc.parentNode) { const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<button id="sHud" class="btn sm" type="button">CUSTOMIZE HUD</button>'; sc.parentNode.insertAdjacentElement('afterend', row); row.firstChild.addEventListener('click', openEd); }
+    if (sc && sc.parentNode) { const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<button id="sHud" class="btn sm" type="button">CUSTOMIZE HUD</button>'; sc.parentNode.insertAdjacentElement('afterend', row); row.firstChild.addEventListener('click', () => openEd('settings'));
+      const r2 = document.createElement('div'); r2.className = 'row'; r2.innerHTML = '<button id="sAuto" class="btn sm" type="button"></button><button id="sFireB" class="btn sm" type="button"></button>';
+      const r3 = document.createElement('div'); r3.className = 'row'; r3.innerHTML = '<button id="sRelB" class="btn sm" type="button"></button>';
+      row.insertAdjacentElement('afterend', r2); r2.insertAdjacentElement('afterend', r3);
+      const lab = () => { $('sAuto').textContent = 'AIM STICK AUTO-FIRE: ' + (PREF.auto ? 'ON' : 'OFF'); $('sFireB').textContent = 'FIRE BUTTON: ' + (PREF.fire ? 'ON' : 'OFF'); $('sRelB').textContent = 'RELOAD BUTTON: ' + (PREF.reload ? 'ON' : 'OFF'); };
+      $('sAuto').addEventListener('click', () => { PREF.auto = PREF.auto ? 0 : 1; savePref(); lab(); });
+      $('sFireB').addEventListener('click', () => { PREF.fire = PREF.fire ? 0 : 1; savePref(); applyVis(); lab(); });
+      $('sRelB').addEventListener('click', () => { PREF.reload = PREF.reload ? 0 : 1; savePref(); applyVis(); lab(); });
+      lab(); refreshOpts = lab;
+      const cb = document.getElementById('cBack');   // Settings > CONTROLS > EDIT HUD
+      if (cb && cb.parentNode) { const eb = document.createElement('button'); eb.className = 'btn sm'; eb.type = 'button'; eb.id = 'cEditHud'; eb.textContent = 'EDIT HUD'; cb.insertAdjacentElement('beforebegin', eb); eb.addEventListener('click', () => openEd('controls')); }
+    }
     // the controls exist only while a fight is live: on the weapon screen, pause, and result screens they vanish and cannot block the menu buttons
     const sync = () => { const on = document.body.classList.contains('ingame') && !BR.over && !BR.selecting && !paused; if (on !== root.classList.contains('live')) { root.classList.toggle('live', on); if (!on) api.reset(); } };
-    const api = { reset() { left.end(); aim.end(); fOff(); up = false; T.aimOn = false; } };
+    const api = { reset() { left.end(); aim.end(); fOff(); rOff(); up = false; T.aimOn = false; T.afire = 0; T.reloadEdge = false; } };
     setInterval(sync, 80);
     return api;
   })();
@@ -647,7 +680,7 @@
 
   // One place that clears every movement/fire input (keyboard, touch pads, mouse). Called on blur, tab hide, pause/resume, scene start/shutdown, round start, touch release.
   function resetInput(sc) {
-    T.left = T.right = T.jump = T.fire = 0; T.jumpEdge = false; M.down = false; M.latch = false; TC.reset();
+    T.left = T.right = T.jump = T.fire = T.afire = 0; T.jumpEdge = false; T.reloadEdge = false; M.down = false; M.latch = false; TC.reset();
     document.querySelectorAll('#touch [data-k].on').forEach((b) => b.classList.remove('on'));
     try { const s2 = sc || (game && game.scene.getScene('Arena')); if (s2 && s2.input && s2.input.keyboard) s2.input.keyboard.resetKeys(); } catch (e) { /* ignore */ }
   }
@@ -2936,9 +2969,10 @@
         const tg = (isTouch || !M.has) ? [this.bot.x, this.bot.y] : worldPointer(this);
         p.aim = (isTouch && T.aimAng !== null) ? T.aimAng : Phaser.Math.Angle.Between(p.x - 0, p.y - 19, tg[0], tg[1]);
         if (isTouch) this.touchReticle(p, live);
-        if (live && Phaser.Input.Keyboard.JustDown(k.R)) this.reload(p, time);
+        if (live && (Phaser.Input.Keyboard.JustDown(k.R) || T.reloadEdge)) this.reload(p, time);
+        T.reloadEdge = false;
         if (M.latch && performance.now() - M.latchAt > 200) M.latch = false;      // a click that could not fire (cooldown/reload) expires
-        if (live && (T.fire || (!isTouch && (M.down || M.latch))) && this.canFire(p, time)) { this.fire(p, time); M.latch = false; }
+        if (live && (T.fire || T.afire || (!isTouch && (M.down || M.latch))) && this.canFire(p, time)) { this.fire(p, time); M.latch = false; }
       }
       // ---- Projectile collision (same solid list that the platforms, crates, bunker and ground are built from) ----
       // Earliest point (0..1) where a path touches any solid arena object, or null. Decorative background is never in this list.
