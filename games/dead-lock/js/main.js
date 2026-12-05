@@ -274,6 +274,92 @@
   const isTouch = window.matchMedia && window.matchMedia('(pointer:coarse)').matches;
   if (isTouch) document.body.classList.add('touch');
 
+  // ---- Mobile dual-joystick controls (touch devices only; PC keyboard/mouse code is not involved) ----
+  // LEFT stick: left / right = run, up = jump (the game's existing vertical move). RIGHT stick: 360-degree aim. FIRE: separate button.
+  // The sticks float: they appear where the thumb lands inside their half of the screen, follow the thumb, and snap back home on release.
+  // Every control tracks its own pointer id (setPointerCapture), so move + aim + fire work at the same time.
+  T.aimAng = null; T.aimOn = false;       // aim angle in radians (null = never used: the old auto-aim at the opponent), aimOn = thumb currently on the aim stick
+  const TC = (() => {
+    if (!isTouch) return { reset() {} };
+    const st = document.createElement('style');
+    st.textContent =
+      '.touch.ingame #touch{display:none!important}#tc{display:none;position:absolute;inset:0;pointer-events:none;z-index:3;--S:clamp(78px,23vh,112px);--F:clamp(50px,14vh,66px);' +
+      '-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}' +
+      '.touch.ingame #tc.live{display:block}#tc *{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}' +
+      '#tc .z{position:absolute;bottom:0;height:68%;pointer-events:auto}#tc .zl{left:0;width:40%}#tc .zr{right:0;width:34%}' +
+      '#tc .base{position:absolute;width:var(--S);height:var(--S);margin:0;border-radius:50%;pointer-events:none;opacity:.55;' +
+      'background:radial-gradient(circle at 50% 40%,rgba(52,56,64,.55),rgba(10,10,14,.65) 72%);border:3px solid rgba(235,238,244,.55);box-shadow:0 4px 10px rgba(0,0,0,.45),inset 0 0 0 2px rgba(0,0,0,.5)}' +
+      '#tc .base.on{opacity:.9}#tc .bl{left:max(3%,env(safe-area-inset-left));bottom:7%}#tc .br{right:max(3%,env(safe-area-inset-right));bottom:7%}' +
+      '#tc .knob{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22% 0 0 -22%;border-radius:50%;' +
+      'background:radial-gradient(circle at 50% 30%,#f4f6fa,#8d939c 60%,#3a3e45);border:2px solid rgba(0,0,0,.6);box-shadow:0 3px 6px rgba(0,0,0,.6)}' +
+      '#tc .fb{position:absolute;width:var(--F);height:var(--F);right:calc(max(3%,env(safe-area-inset-right)) + var(--S) + 14px);bottom:12%;pointer-events:auto;border-radius:50%;' +
+      'font:900 12px Arial,sans-serif;letter-spacing:.5px;color:#fff;text-shadow:0 2px 3px #000;display:flex;align-items:center;justify-content:center;padding:0;' +
+      'border:3px solid rgba(235,238,244,.75);background:radial-gradient(circle at 50% 35%,rgba(150,40,40,.95),rgba(70,12,12,.95) 75%);box-shadow:0 5px 10px rgba(0,0,0,.55),inset 0 0 0 2px rgba(0,0,0,.6);opacity:.9}' +
+      '#tc .fb.on{transform:scale(.92);filter:brightness(.8)}';
+    document.head.appendChild(st);
+    const root = document.createElement('div'); root.id = 'tc';
+    root.innerHTML = '<div class="z zl"></div><div class="z zr"></div><div class="base bl"><div class="knob"></div></div><div class="base br"><div class="knob"></div></div><button class="fb" type="button" aria-label="Fire">FIRE</button>';
+    document.getElementById('ui').appendChild(root);
+    ['contextmenu', 'selectstart', 'dragstart', 'gesturestart'].forEach((ev) => root.addEventListener(ev, (e) => e.preventDefault()));
+    root.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    root.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    const zl = root.querySelector('.zl'), zr = root.querySelector('.zr'), bl = root.querySelector('.bl'), br = root.querySelector('.br'), fb = root.querySelector('.fb');
+    let raf = 0;
+    // one floating stick: zone = where a touch may start, base/knob = its look, cb(nx, ny, active) gets the stick vector (each -1..1, y down)
+    const stick = (zone, base, cb) => {
+      const knob = base.firstElementChild; let pid = null, cx = 0, cy = 0, R = 40;
+      const place = () => { base.style.left = base.style.top = base.style.right = base.style.bottom = ''; };
+      const end = () => { pid = null; place(); base.classList.remove('on'); knob.style.transform = ''; cb(0, 0, false); };
+      const vec = (e) => {
+        let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy);
+        if (d > R) {                                           // dragged past the rim: the base follows the thumb
+          const k = (d - R) / d; const r = root.getBoundingClientRect(), z = zone.getBoundingClientRect();
+          cx = Math.min(Math.max(cx + dx * k, Math.max(r.left, z.left) + R), Math.min(r.right, z.right) - R); cy = Math.min(Math.max(cy + dy * k, r.top + R), r.bottom - R);
+          base.style.left = (cx - R - r.left) + 'px'; base.style.top = (cy - R - r.top) + 'px';
+          dx = e.clientX - cx; dy = e.clientY - cy;
+        }
+        const m = Math.hypot(dx, dy) || 1, c = Math.min(1, m / R);
+        const nx = (dx / m) * c, ny = (dy / m) * c;
+        knob.style.transform = 'translate(' + (nx * R * 0.55) + 'px,' + (ny * R * 0.55) + 'px)';
+        cb(nx, ny, true);
+      };
+      zone.addEventListener('pointerdown', (e) => {
+        if (pid !== null) return; e.preventDefault(); pid = e.pointerId; try { zone.setPointerCapture(pid); } catch (x) { /* ignore */ }
+        const r = root.getBoundingClientRect(), z = zone.getBoundingClientRect(); R = base.offsetWidth / 2 || 40;
+        cx = Math.min(Math.max(e.clientX, Math.max(r.left, z.left) + R), Math.min(r.right, z.right) - R); cy = Math.min(Math.max(e.clientY, r.top + R), r.bottom - R);
+        base.style.right = base.style.bottom = 'auto'; base.style.left = (cx - R - r.left) + 'px'; base.style.top = (cy - R - r.top) + 'px'; base.classList.add('on');
+        vec(e);
+      });
+      zone.addEventListener('pointermove', (e) => { if (e.pointerId === pid) { e.preventDefault(); vec(e); } });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => zone.addEventListener(ev, (e) => { if (e.pointerId === pid) end(); }));
+      return { end };
+    };
+    // LEFT: run / jump. Up is held -> the game's jump is requested every frame (it only fires on the ground, exactly like pressing W).
+    let up = false;
+    const loop = () => { raf = 0; if (up) { T.jumpEdge = true; raf = requestAnimationFrame(loop); } };
+    const left = stick(zl, bl, (nx, ny, on) => {
+      T.left = on && nx < -0.28 ? 1 : 0; T.right = on && nx > 0.28 ? 1 : 0;
+      const u = on && ny < -0.5 && Math.abs(nx) < 1.01;
+      if (u && !up) T.jumpEdge = true;
+      up = u; T.jump = u ? 1 : 0; if (up && !raf) raf = requestAnimationFrame(loop);
+    });
+    // RIGHT: 360-degree aim. Letting go keeps the last direction (no movement, no firing).
+    const aim = stick(zr, br, (nx, ny, on) => {
+      if (on && Math.hypot(nx, ny) > 0.22) { T.aimAng = Math.atan2(ny, nx); T.aimOn = true; } else T.aimOn = false;
+    });
+    // FIRE: its own pointer, independent of both sticks
+    let fp = null;
+    const fOff = () => { fp = null; T.fire = 0; fb.classList.remove('on'); };
+    fb.addEventListener('pointerdown', (e) => { if (fp !== null) return; e.preventDefault(); fp = e.pointerId; try { fb.setPointerCapture(fp); } catch (x) { /* ignore */ } T.fire = 1; fb.classList.add('on'); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => fb.addEventListener(ev, (e) => { if (e.pointerId === fp) fOff(); }));
+    // the controls exist only while a fight is live: on the weapon screen, pause, and result screens they vanish and cannot block the menu buttons
+    const sync = () => { const on = document.body.classList.contains('ingame') && !BR.over && !BR.selecting && !paused; if (on !== root.classList.contains('live')) { root.classList.toggle('live', on); if (!on) api.reset(); } };
+    const api = { reset() { left.end(); aim.end(); fOff(); up = false; T.aimOn = false; } };
+    setInterval(sync, 80);
+    return api;
+  })();
+
+
   // =====================  DOM UI  =====================
   // ---- Best-of-3 series for Play vs Robot: first to 2 match wins. Lives outside the scene so the score survives scene restarts. ----
   const SER = { active: false, p: 0, b: 0, match: 1, counted: {} };
@@ -467,7 +553,7 @@
 
   // One place that clears every movement/fire input (keyboard, touch pads, mouse). Called on blur, tab hide, pause/resume, scene start/shutdown, round start, touch release.
   function resetInput(sc) {
-    T.left = T.right = T.jump = T.fire = 0; T.jumpEdge = false; M.down = false; M.latch = false;
+    T.left = T.right = T.jump = T.fire = 0; T.jumpEdge = false; M.down = false; M.latch = false; TC.reset();
     document.querySelectorAll('#touch [data-k].on').forEach((b) => b.classList.remove('on'));
     try { const s2 = sc || (game && game.scene.getScene('Arena')); if (s2 && s2.input && s2.input.keyboard) s2.input.keyboard.resetKeys(); } catch (e) { /* ignore */ }
   }
@@ -2212,7 +2298,7 @@
     class ArenaScene extends Phaser.Scene {
       constructor() { super('Arena'); }
       create() {
-        document.body.classList.add('ingame'); BR.over = false;
+        document.body.classList.add('ingame'); BR.over = false; T.aimAng = null;      // (touch) each match starts with the default aim until the aim stick is used
         if (!SER.active) serReset();                  // a fresh series starts whenever Play vs Robot / PLAY AGAIN begins one
         this.input.mouse.disableContextMenu(); M.down = false; M.latch = false;
         // Phaser rebuilds the physics world on every scene restart (match 2/3, PLAY AGAIN, back from lobby) using the canvas
@@ -2737,6 +2823,13 @@
         f.rig.update(f.x, f.y, { aim: f.aim, vx: f.body.velocity.x, vy: f.body.velocity.y, ground, t: time, dt: delta, rot: f.rot, pose: f.pose, dead: !f.alive, hideGun: !f.alive, head, reload: f.reloadUntil ? 1 - (f.reloadUntil - time) / WEAPONS[f.wk].reload : 0 });
         f.shadow.setPosition(f.x, f.groundY + 1).setAlpha(ground ? 0.32 : 0.16).setScale(ground ? 1 : 0.75);
       }
+      touchReticle(p, live) {      // small crosshair in front of the player while the aim stick is held
+        if (!this.tcR || !this.tcR.active) { this.tcR = this.add.graphics().setDepth(15); }
+        const g = this.tcR; g.clear();
+        if (!live || !T.aimOn) return;
+        const x = p.x + Math.cos(p.aim) * 120, y = p.y - 19 + Math.sin(p.aim) * 120;
+        g.lineStyle(2, 0xffffff, 0.85); g.strokeCircle(x, y, 9); g.lineBetween(x - 15, y, x - 5, y); g.lineBetween(x + 5, y, x + 15, y); g.lineBetween(x, y - 15, x, y - 5); g.lineBetween(x, y + 5, x, y + 15);
+      }
       updatePlayer(time, ptr) {
         const p = this.player, k = this.keys, ground = this.onGround(p), live = p.alive && this.state === 'fight';
         let dir = 0;
@@ -2747,7 +2840,8 @@
         if (live && ground && jump) { p.setVelocityY(-P.jump); AUD.sfx('jump', null, 'p'); }
         if (!p.alive) return;
         const tg = (isTouch || !M.has) ? [this.bot.x, this.bot.y] : worldPointer(this);
-        p.aim = Phaser.Math.Angle.Between(p.x - 0, p.y - 19, tg[0], tg[1]);
+        p.aim = (isTouch && T.aimAng !== null) ? T.aimAng : Phaser.Math.Angle.Between(p.x - 0, p.y - 19, tg[0], tg[1]);
+        if (isTouch) this.touchReticle(p, live);
         if (live && Phaser.Input.Keyboard.JustDown(k.R)) this.reload(p, time);
         if (M.latch && performance.now() - M.latchAt > 200) M.latch = false;      // a click that could not fire (cooldown/reload) expires
         if (live && (T.fire || (!isTouch && (M.down || M.latch))) && this.canFire(p, time)) { this.fire(p, time); M.latch = false; }
