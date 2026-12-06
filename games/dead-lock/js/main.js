@@ -128,9 +128,10 @@
   // (This is separate from the older "a skin level every 3 wins", which still decides the skin unlocks.)
   const XP_PER_LEVEL = 50, xpLevel = (xp) => 1 + Math.floor(xp / XP_PER_LEVEL);
   const XPS = {
-    dirty: false, since: 0,
-    tick(delta) {                                           // called every frame of a live fight
-      S.xpMs += Math.min(delta, 250); this.dirty = true;     // a long stall (tab asleep) can never count as play time
+    dirty: false, since: 0, last: 0,
+    tick() {                                                // called every frame of a live fight; uses the real clock so a slow phone never under-counts
+      const now = performance.now(); let delta = this.last ? now - this.last : 0; this.last = now; if (delta > 1500) delta = 0;   // a long stall (tab asleep) never counts as play time
+      S.xpMs += delta; this.dirty = true;
       if (S.xpMs >= 60000) { const n = Math.floor(S.xpMs / 60000); S.xpMs -= n * 60000; this.add(n); }
       this.since += delta; if (this.since > 10000) this.flush();
     },
@@ -2989,7 +2990,7 @@
         for (const b of this.bullets.getChildren().slice()) if (time - b.born > b.life || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) b.destroy();
         for (const f of [this.player, this.bot]) this.animate(f, time, delta);
         if (this.tags) this.updTags();
-        if (this.state === 'fight' && !paused && !document.hidden && !(this.mp && (this.mpDown || this.mpPeerUntil || this.mpGone || this.mpOver))) XPS.tick(delta);   // 1 XP per minute of live play
+        if (this.state === 'fight' && !paused && !document.hidden && !(this.mp && (this.mpDown || this.mpPeerUntil || this.mpGone || this.mpOver))) XPS.tick(); else XPS.last = 0;   // 1 XP per minute of live play; any other state (menu, pause, weapon screen, disconnect) stops and restarts the clock
         this.drawHud(time);
       }
       mkTags() {       // online only: a small name label above each fighter (mine: YOU + my name + level, in cyan; the opponent's real name + level, in orange)
