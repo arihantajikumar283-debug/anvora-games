@@ -655,7 +655,7 @@
       const pw = u / 4, sw = src.width, sh = src.height;   // stretched sleeve + unstretched hand (same split as the in-game rig)
       if (part !== 'hand') x.drawImage(src, 0, 0, sw * 0.55, sh, -sw * 0.25 * pw * sc, -0.5 * h, sw * 0.55 * pw * sc, h); if (part !== 'sleeve') x.drawImage(src, sw * 0.5, 0, sw * 0.5, sh, sw * (ex ? 0.3 : 0.25) * pw * sc, -0.5 * h, sw * 0.5 * pw, h); x.restore(); };
     const L = (pt) => { const r = R((pt[0] - W_.o[0]) * W_.gs, (pt[1] - W_.o[1]) * W_.gs, ga); return [gx + r[0], gy + r[1]]; };
-    const Hh = L(W_.h), Ss = L(W_.s); const two = wk !== 'pistol';
+    const Hh = L(W_.h), Ss = L(wk === 'pistol' ? W_.s : [W_.h[0] + 2, W_.h[1]]); const two = false;   // every weapon is held like the pistol: both arms meet at the grip, so one hand shows and the shoulders stay natural
     if (two) arm(Ss[0], Ss[1], true, 3.2, true, 'sleeve');                       // support arm behind the gun
     img('w_' + wk, W_.o[0] / 64, W_.o[1] / 20, gx, gy, W_.gs, ga);
     arm(Ss[0], Ss[1], true, two ? 3.2 : 2.2, two, two ? 'hand' : undefined); arm(Hh[0], Hh[1], false);
@@ -1056,7 +1056,7 @@
     const AI = (fr, ox, d) => sc.add.image(0, 0, 'a' + id, fr).setOrigin(ox, 0.5).setScale(k4).setDepth(depth + d);
     R.armB = AI('sl', 0.25 / 0.55, 0.05).setTint(0xd0d0e0); R.hndB = AI('hd', 0, 0.051).setTint(0xd0d0e0);
     R.armF = AI('sl', 0.25 / 0.55, 0.06); R.hndF = AI('hd', 0, 0.061);
-    R.layer = () => R.armB.setDepth(depth + (R.wk === 'pistol' ? 0.05 : 0.035));   // two-handed guns: the support arm passes BEHIND the gun, only its hand is in front, so the gun body stays visible
+    R.layer = () => R.armB.setDepth(depth + 0.05);   // same layering for every weapon, exactly as the pistol
     R.layer();
     R.flash = sc.add.image(0, 0, 'flash').setDepth(depth + 0.07).setVisible(false);
     R.cone = sc.add.image(0, 0, 'cone').setOrigin(0, 0.5).setDepth(depth + 0.065).setVisible(false);
@@ -1112,7 +1112,7 @@
         P(p, shx, shy, an); p.setScale(k4 * f, k4).setFlipY(dir < 0);
         P(hp, shx + Math.cos(an) * ho, shy + Math.sin(an) * ho, an); hp.setFlipY(dir < 0); };   // hand sits at the end of the stretched sleeve, not stretched itself
       if (st.hideGun) { arm(R.armF, R.hndF, shx + dir, shy + 10); arm(R.armB, R.hndB, shx - dir, shy + 10); }
-      else { const H = L2W(W_.h), S2 = L2W(W_.s); arm(R.armF, R.hndF, H[0], H[1]); arm(R.armB, R.hndB, S2[0], S2[1], R.wk === 'pistol' ? 2.2 : 3.2, R.wk !== 'pistol'); }
+      else { const H = L2W(W_.h), S2 = L2W(R.wk === 'pistol' ? W_.s : [W_.h[0] + 2, W_.h[1]]); arm(R.armF, R.hndF, H[0], H[1]); arm(R.armB, R.hndB, S2[0], S2[1], 2.2); }   // back arm = same 2-unit offset from the grip the pistol uses
       const M = L2W(W_.m); R.mx = x + s * M[0]; R.my = y + s * M[1];
       if (R.flashT > 0 && !st.hideGun) { P(R.flash, M[0] + ca * 3, M[1] + sa * 3, A); R.flash.setVisible(true).setAlpha(Math.min(1, R.flashT / 45)).setScale(s * W_.fs / 64); R.flashT -= st.dt; }
       else R.flash.setVisible(false);
