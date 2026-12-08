@@ -38,6 +38,9 @@
     hard:       { name: 'HARD',       desc: 'Fast reactions, accurate aim that leads your movement, dodges and strafes.',   react: 0,   aimErr: 0.05, lead: 0.6,  think: [220, 500],  speed: 140, shotMul: 1.3, shotRand: [120, 380],  fire: 1,    engage: 1,    first: 1000, dodge: 0.35, hop: 0.2,  climb: 1,    prefMul: 0.92, strafe: true,  reloadAt: 0.4 },
     impossible: { name: 'IMPOSSIBLE', desc: 'Near-perfect aim, instant decisions, relentless pressure. Fair rules, no cheats.', react: 0, aimErr: 0.012, lead: 1,  think: [110, 260],  speed: 150, shotMul: 1.0, shotRand: [30, 120],   fire: 1,    engage: 1,    first: 600,  dodge: 0.75, hop: 0.25, climb: 1,    prefMul: 0.85, strafe: true,  reloadAt: 0.5 }
   };
+  // Extra robot behaviour per level: sight = how long after it actually SEES you before it may fire, mov = extra aim error while you run, spray = extra error per shot of a burst,
+  // kite = health share below which it backs away to keep its distance. (No health bonus, no extra ammo, no shooting through walls at any level.)
+  const AIX = { noob: { sight: 750, mov: 0, spray: 0.02, kite: 0 }, easy: { sight: 480, mov: 0.2, spray: 0.01, kite: 0 }, normal: { sight: 300, mov: 0.4, spray: 0.012, kite: 0 }, hard: { sight: 190, mov: 0.8, spray: 0.005, kite: 0.25 }, impossible: { sight: 130, mov: 1, spray: 0.002, kite: 0.3 } };
   const DIFF_KEYS = ['noob', 'easy', 'normal', 'hard', 'impossible'];
   const diff = () => DIFFS[S.difficulty] || DIFFS.normal;
   // ---- Maps. 'neon' is the original arena (built by drawBackground + buildArena, untouched). 'nature' is built from its own solids list. ----
@@ -148,14 +151,14 @@
     { id: 'inferno', name: 'Inferno',   lvl: 2, M: [0xd6261f, 0xffd23b, 0x4a1010], F: [0xb81f6b, 0xffd23b, 0x3a0f2b] },
     { id: 'toxic',   name: 'Toxic',     lvl: 3, M: [0x1f9e4a, 0xc8ff3b, 0x0f3a1c], F: [0x0f8f8f, 0xc8ff3b, 0x0f3a3a] }
   ];
-  const level = () => 1 + Math.floor(S.stats.wins / 3);
+  const level = () => xpLevel(S.xp);   // one player level for every mode (Play vs Robot and Online)
   const skinIdx = () => { const i = SKINS.findIndex((k) => k.id === S.skin); return i >= 0 && level() >= SKINS[i].lvl ? i : 0; };
   const gl = () => (S.gender === 'female' ? 'F' : 'M');
   const P = { health: 100, accel: 1800, airAccel: 1200, drag: 1500, maxSpeed: 260, jump: 620, gravity: 1300 };
 
   // ---- Saved settings (localStorage only; no accounts) ----
   const SKEY = 'bulletrift.settings.v1';
-  const S = { showIntro: true, name: '', gender: 'male', weapon: 'pistol', sound: true, skin: 'default', map: 'neon', difficulty: 'normal', look: null, rocketMaps: {}, myVol: 1, enemyVol: 0.5, damageVol: 0.8, musicVol: 0.5, uiVol: 0.5, xp: 0, xpMs: 0, stats: { matches: 0, wins: 0, losses: 0, sniperWins: 0 } };
+  const S = { showIntro: true, name: '', gender: 'male', weapon: 'pistol', sound: true, skin: 'default', map: 'neon', difficulty: 'normal', look: null, rocketMaps: {}, myVol: 1, enemyVol: 0.5, damageVol: 0.8, musicVol: 0.5, uiVol: 0.5, xp: 0, xpMs: 0, xpv: 2, rw: [], stats: { matches: 0, wins: 0, losses: 0, sniperWins: 0 } };
   try {
     const j = JSON.parse(localStorage.getItem(SKEY) || 'null');
     if (j && typeof j === 'object') {
@@ -174,7 +177,9 @@
       if (typeof j.uiVol === 'number' && isFinite(j.uiVol)) S.uiVol = Math.min(1, Math.max(0, j.uiVol));
       if (j.map === 'nature' || j.map === 'desert' || j.map === 'bunker' || j.map === 'frozen' || j.map === 'school' || j.map === 'hospital' || j.map === 'factory') S.map = j.map;
       if (j.rocketMaps && typeof j.rocketMaps === 'object') for (const m of Object.keys(MAPS)) if (j.rocketMaps[m] === true) S.rocketMaps[m] = true;   // maps where IMPOSSIBLE was beaten
-      if (Number.isFinite(+j.xp) && +j.xp >= 0) S.xp = Math.min(1e7, Math.floor(+j.xp));          // player XP (1 per minute of live match time)
+      if (Number.isFinite(+j.xp) && +j.xp >= 0) S.xp = Math.min(1e9, Math.floor(+j.xp));          // player XP (levels are unlimited)
+      if (j.xpv !== 2) { const oldL = 1 + Math.floor(S.xp / 50), winL = 1 + Math.floor((j.stats && +j.stats.wins || 0) / 3); S.xp = Math.min(1e9, 4 * (Math.max(oldL, winL) - 1) ** 2 + 76 * (Math.max(oldL, winL) - 1)); S.xpMs = 0; }   // one-time move from the old systems: nobody loses a level
+      if (Array.isArray(j.rw)) S.rw = j.rw.filter((x) => typeof x === 'string').slice(0, 200);   // unlocked reward bundles
       if (Number.isFinite(+j.xpMs) && +j.xpMs >= 0) S.xpMs = Math.min(59999, Math.floor(+j.xpMs));   // the part of the current minute already played
       if (j.stats && typeof j.stats === 'object') for (const k of Object.keys(S.stats)) { const n = Number(j.stats[k]); if (isFinite(n) && n >= 0) S.stats[k] = Math.floor(n); }
     }
@@ -183,17 +188,55 @@
   // ---- Player level / XP. 1 XP for every minute of LIVE match time (fight phase only: not menus, weapon screen, pause, or while a player is disconnected).
   // Level n needs (n - 1) x 50 XP in total: LEVEL 1 = 0-49 XP, LEVEL 2 starts at 50 XP, LEVEL 3 at 100 XP, ... The partial minute is saved too, so a refresh never loses or repeats XP.
   // (This is separate from the older "a skin level every 3 wins", which still decides the skin unlocks.)
-  const XP_PER_LEVEL = 50, xpLevel = (xp) => 1 + Math.floor(xp / XP_PER_LEVEL);
+  // New curve (unlimited): going from level n to n+1 takes 80 + 8 x (n - 1) XP  (80, 88, 96 ...). Total XP to REACH level L is 4m^2 + 76m with m = L - 1.
+  const xpTotal = (m) => 4 * m * m + 76 * m, xpNeed = (lv) => 80 + 8 * (lv - 1);
+  const xpLevel = (xp) => { let m = Math.max(0, Math.floor((-76 + Math.sqrt(5776 + 16 * Math.max(0, xp))) / 8)); while (xpTotal(m + 1) <= xp) m++; while (m > 0 && xpTotal(m) > xp) m--; return m + 1; };
+  // XP for a COMPLETED match (one round of the best-of-3 series). Abandoned / disconnected matches never reach these calls.
+  const XP_R = { done: 35, win: 30, tier: { noob: 0, easy: 3, normal: 6, hard: 10, impossible: 15 } };   // Player vs Robot
+  const XP_O = { done: 40, part: 10, win: 40 };                                                                      // Online 1v1 (slightly more)
   const XPS = {
     dirty: false, since: 0, last: 0,
-    tick() {                                                // called every frame of a live fight; uses the real clock so a slow phone never under-counts
-      const now = performance.now(); let delta = this.last ? now - this.last : 0; this.last = now; if (delta > 1500) delta = 0;   // a long stall (tab asleep) never counts as play time
-      S.xpMs += delta; this.dirty = true;
-      if (S.xpMs >= 60000) { const n = Math.floor(S.xpMs / 60000); S.xpMs -= n * 60000; this.add(n); }
-      this.since += delta; if (this.since > 10000) this.flush();
-    },
+    tick() { /* XP is now earned per COMPLETED match (see reward); nothing is counted while playing */ },
     flush() { this.since = 0; if (this.dirty) { this.dirty = false; save(); } },
-    add(n) { const before = xpLevel(S.xp); S.xp += n; this.dirty = false; this.since = 0; save(); this.paint(); const after = xpLevel(S.xp); if (after > before) this.levelUp(after); },
+    add(n) { const before = xpLevel(S.xp); S.xp += n; this.dirty = false; this.since = 0; save(); this.paint(); const after = xpLevel(S.xp); if (after > before) this.levelUp(after); return [before, after]; },
+    done: {},                                               // match ids already paid in this page session (a restart / double trigger can never pay twice)
+    reward(id, parts) {                                     // parts: [[label, xp], ...]; returns the summary or null when this match was already paid
+      if (this.done[id]) return null; this.done[id] = true;
+      const total = parts.reduce((a, p) => a + p[1], 0), xp0 = S.xp, [l0, l1] = this.add(total);
+      const got = [];
+      for (let L = l0 + 1; L <= l1; L++) for (const r of rewardsAt(L)) { if (!S.rw.includes(r.id)) { S.rw.push(r.id); got.push(r); } }
+      if (got.length) save();
+      return { parts, total, xp0, xp1: S.xp, l0, l1, got };
+    },
+    banner(title, sub) {                                    // big special notification (Rocket Launcher unlock); never blocks input
+      const ui = document.getElementById('ui'); if (!ui) return; const old = document.getElementById('rkban'); if (old) old.remove();
+      if (!document.getElementById('rkbancss')) { const st = document.createElement('style'); st.id = 'rkbancss';
+        st.textContent = '#rkban{position:absolute;left:50%;top:12%;transform:translateX(-50%);z-index:50;width:min(88%,360px);box-sizing:border-box;text-align:center;padding:10px 14px;background:rgba(40,12,8,.95);border:3px solid #ff8a1f;border-radius:12px;box-shadow:0 0 22px rgba(255,138,31,.7);font-family:Arial Black,Arial,sans-serif;pointer-events:none;animation:xsin2 .4s ease-out}#rkban b{display:block;color:#ffe14a;font-size:18px;letter-spacing:2px}#rkban span{display:block;margin-top:4px;color:#ffd9b0;font-size:11px;line-height:1.35}@keyframes xsin2{from{opacity:0;transform:translate(-50%,-14px) scale(.9)}to{opacity:1;transform:translate(-50%,0) scale(1)}}@media (max-height:480px){#rkban{padding:5px 10px}#rkban b{font-size:13px}#rkban span{font-size:9px}}';
+        document.head.appendChild(st); }
+      const d = document.createElement('div'); d.id = 'rkban'; const b = document.createElement('b'); b.textContent = title; const sp = document.createElement('span'); sp.textContent = sub; d.append(b, sp); ui.appendChild(d);
+      try { AUD.sfx('victory'); } catch (e) { /* ignore */ } setTimeout(() => { if (d.parentNode) d.remove(); }, 7000);
+    },
+    summary(r, host) {                                      // attractive XP card shown after a completed match; never blocks input
+      if (!r) return; const ui = host || document.getElementById('ui'); if (!ui) return;
+      const old = document.getElementById('xpsum'); if (old) old.remove();
+      if (!document.getElementById('xpsumcss')) { const st = document.createElement('style'); st.id = 'xpsumcss';
+        st.textContent = '#xpsum{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);z-index:45;width:min(86%,320px);box-sizing:border-box;padding:8px 12px 10px;background:rgba(10,12,40,.95);border:3px solid #27e8ff;border-radius:12px;box-shadow:0 0 18px rgba(39,232,255,.45);font-family:Arial Black,Arial,sans-serif;color:#dbe6ff;pointer-events:none;animation:xsin .35s ease-out}' +
+          '#xpsum h4{margin:0 0 4px;font-size:13px;letter-spacing:2px;color:#ff8a1f;text-align:center}#xpsum .ln{display:flex;justify-content:space-between;font-size:12px;line-height:1.5}#xpsum .ln b{color:#27e8ff}' +
+          '#xpsum .tot{display:flex;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid #27e8ff;font-size:15px;color:#fff}#xpsum .bar{height:10px;margin-top:6px;border-radius:6px;background:#05071a;border:1px solid #27e8ff;overflow:hidden}' +
+          '#xpsum .bar i{display:block;height:100%;background:linear-gradient(90deg,#27e8ff,#ff8a1f);transition:width 1.1s ease-out}#xpsum .lv{display:flex;justify-content:space-between;font-size:11px;margin-top:3px}#xpsum .up{margin-top:5px;text-align:center;font-size:13px;color:#ffe14a}#xpsum .rw{margin-top:3px;text-align:center;font-size:11px;color:#7dff9b}' +
+          '@keyframes xsin{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}@media (max-height:480px){#xpsum{padding:3px 10px 4px;bottom:1%;width:min(56%,280px)}#xpsum h4{display:none}#xpsum .ln{font-size:9px;line-height:1.2}#xpsum .tot{font-size:11px;margin-top:2px;padding-top:2px}#xpsum .bar{height:6px;margin-top:2px}#xpsum .lv{font-size:9px;margin-top:1px}#xpsum .up{font-size:10px;margin-top:2px}#xpsum .rw{font-size:8px;margin-top:1px}}';
+        document.head.appendChild(st); }
+      const d = document.createElement('div'); d.id = 'xpsum';
+      const lv = r.l1, from = xpTotal(lv - 1), need = xpNeed(lv), pct0 = Math.max(0, Math.min(100, Math.round((r.xp0 - xpTotal(r.l0 - 1)) / xpNeed(r.l0) * 100)));
+      d.innerHTML = '<h4>MATCH REWARD</h4>' + r.parts.map((p) => '<div class="ln"><span>' + p[0] + '</span><b>+' + p[1] + ' XP</b></div>').join('') +
+        '<div class="tot"><span>TOTAL</span><span>+' + r.total + ' XP</span></div><div class="bar"><i style="width:' + (r.l1 > r.l0 ? 0 : pct0) + '%"></i></div>' +
+        '<div class="lv"><span>LEVEL ' + lv + '</span><span>' + (S.xp - from) + ' / ' + need + ' XP to LEVEL ' + (lv + 1) + '</span></div>' +
+        (r.l1 > r.l0 ? '<div class="up">LEVEL UP! \u2192 LEVEL ' + r.l1 + '</div>' : '') + r.got.map((g) => '<div class="rw">NEW REWARD: ' + g.name + '</div>').join('');
+      ui.appendChild(d);
+      const bar = d.querySelector('.bar i'), pct = Math.max(0, Math.min(100, Math.round((S.xp - from) / need * 100)));
+      setTimeout(() => { bar.style.width = pct + '%'; }, 60);
+      setTimeout(() => { if (d.parentNode) d.remove(); }, 9000);
+    },
     paint() {                                               // the PLAYER LEVEL card in the lobby (created once, updated in place)
       const lobby = document.getElementById('lobby'); if (!lobby) return;
       let el = document.getElementById('plv');
@@ -210,8 +253,8 @@
         el = document.createElement('div'); el.id = 'plv'; el.innerHTML = '<b class="t">PLAYER LEVEL</b><div class="r"><span class="n"></span><span class="x"></span></div><div class="b"><i></i></div>';
         const chip = document.getElementById('btnProfile'); if (chip && chip.parentNode === lobby) chip.insertAdjacentElement('afterend', el); else lobby.appendChild(el);
       }
-      const lv = xpLevel(S.xp), next = lv * XP_PER_LEVEL, from = next - XP_PER_LEVEL;
-      el.querySelector('.n').textContent = 'LEVEL ' + lv; el.querySelector('.x').textContent = 'XP: ' + S.xp + ' / ' + next; el.querySelector('.b i').style.width = Math.round((S.xp - from) / XP_PER_LEVEL * 100) + '%';
+      const lv = xpLevel(S.xp), from = xpTotal(lv - 1), need = xpNeed(lv);
+      el.querySelector('.n').textContent = 'LEVEL ' + lv; el.querySelector('.x').textContent = 'XP: ' + (S.xp - from) + ' / ' + need; el.querySelector('.b i').style.width = Math.round((S.xp - from) / need * 100) + '%';
     },
     levelUp(lv) {                                           // small banner that never blocks input; the sound is skipped during a live fight
       const ui = document.getElementById('ui'); if (!ui) return;
@@ -223,11 +266,11 @@
   window.addEventListener('pagehide', () => XPS.flush());
   document.addEventListener('visibilitychange', () => { if (document.hidden) XPS.flush(); });
   // ---- Rocket Launcher achievement: beat the robot on IMPOSSIBLE on EVERY map to unlock it for yourself (Play vs Robot and 1v1) ----
-  const MAP_IDS = Object.keys(MAPS).filter((m) => ['neon', 'nature', 'desert', 'bunker'].includes(m));   // Rocket Launcher achievement stays on the original maps; the new Frozen Outpost is extra
-  const rocketDone = () => MAP_IDS.filter((m) => S.rocketMaps[m] === true).length;
-  const rocketUnlocked = () => rocketDone() >= MAP_IDS.length;
+  const MAP_IDS = Object.keys(MAPS), ROCKET_NEED = 4;   // any 4 DIFFERENT maps out of all 8 count; progress is saved per map in S.rocketMaps
+  const rocketDone = () => Math.min(ROCKET_NEED, MAP_IDS.filter((m) => S.rocketMaps[m] === true).length);
+  const rocketUnlocked = () => MAP_IDS.filter((m) => S.rocketMaps[m] === true).length >= ROCKET_NEED;
   const isLocked = (k) => k === 'rocket' && !rocketUnlocked();
-  const lockText = () => 'LOCKED - beat IMPOSSIBLE on every map (' + rocketDone() + '/' + MAP_IDS.length + ')';
+  const lockText = () => 'LOCKED - win on IMPOSSIBLE on ' + ROCKET_NEED + ' different maps (' + rocketDone() + '/' + ROCKET_NEED + ')';
   if (S.weapon === 'rocket' && !rocketUnlocked()) S.weapon = 'pistol';
 
   // ---- Tiny synthesized sound effects ----
@@ -588,7 +631,7 @@
   // ---- Best-of-3 series for Play vs Robot: first to 2 match wins. Lives outside the scene so the score survives scene restarts. ----
   const SER = { active: false, p: 0, b: 0, match: 1, counted: {} };
   const oppName = () => (BR.mpLive && BR.mpOpponent ? BR.mpOpponent.name.toUpperCase() : 'ROBOT');
-  const serReset = () => { SER.active = true; SER.p = 0; SER.b = 0; SER.match = 1; SER.counted = {}; };
+  const serReset = () => { SER.active = true; SER.p = 0; SER.b = 0; SER.match = 1; SER.counted = {}; SER.sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); };
 
   const BR = { series: SER, selecting: false, refresh() {}, go() { toast('The game engine did not load. Check your internet connection and refresh the page.'); }, over: false };
   let gender = S.gender;
@@ -743,16 +786,18 @@
       });
     } else if (cu.tab === 'bundles') {
       $('cuHint').textContent = 'A bundle is a ready-made outfit. Preview it, then press EQUIP. You can still swap single pieces afterwards.';
-      BUNDLES.forEach((bd) => {
-        const L = cleanLook(bd.set), sel = cuEq(cu.pend, L), eq = cuEq(S.look, L);
-        card(bd.name, 'linear-gradient(90deg,' + [L.helm, L.upper, L.pants, L.boots].map((v, i) => hx([ITEM_SW.helm, ITEM_SW.upper, ITEM_SW.pants, ITEM_SW.boots][i][v])).join(',') + ')', eq ? 'EQUIPPED' : (sel ? 'PREVIEWING' : ''), sel, eq,
-          () => { cu.pend = L; buildCustomize(); });
+      BUNDLES.concat(rwTiers().map(rwBundle)).forEach((bd) => {
+        const rl = bd.L || 0, lock = rl && level() < rl, L = cleanLook(bd.set), sel = !lock && cuEq(cu.pend, L), eq = !lock && cuEq(S.look, L);
+        card(bd.name + (rl ? ' (' + rwTheme(rl).r + ')' : ''), 'linear-gradient(90deg,' + [L.helm, L.upper, L.pants, L.boots].map((v, i) => hx([ITEM_SW.helm, ITEM_SW.upper, ITEM_SW.pants, ITEM_SW.boots][i][v])).join(',') + ')', lock ? 'LOCKED - reach level ' + rl : (eq ? 'EQUIPPED' : (sel ? 'PREVIEWING' : (rl ? 'UNLOCKED' : ''))), sel, eq,
+          () => { cu.pend = L; buildCustomize(); }, lock);
       });
     } else {
       const cat = cu.tab; $('cuHint').textContent = 'Pick one piece per category - mix pieces from different sets, then press EQUIP.';
-      Object.keys(OUTFIT[cat]).forEach((id) => {
-        const sel = cu.pend[cat] === id, eq = S.look[cat] === id;
-        card(OUTFIT[cat][id], hx(ITEM_SW[cat][id]), eq ? 'EQUIPPED' : (sel ? 'PREVIEWING' : ''), sel, eq, () => { cu.pend[cat] = id; buildCustomize(); });
+      rwTiers().forEach((L) => rwReg('rw' + rwEnc(L)));
+      Object.keys(OUTFIT[cat]).sort((a, b) => (rwParse(a) || 0) - (rwParse(b) || 0)).forEach((id) => {
+        const sel = cu.pend[cat] === id, eq = S.look[cat] === id, rl = rwParse(id), lock = rl && level() < rl;
+        if (rl && rl > Math.max(200, Math.floor(level() / 20) * 20 + 20)) return;
+        card(OUTFIT[cat][id], hx(ITEM_SW[cat][id]), lock ? 'LOCKED - reach level ' + rl : (eq ? 'EQUIPPED' : (sel ? 'PREVIEWING' : (rl ? 'UNLOCKED' : ''))), sel, eq, () => { cu.pend[cat] = id; buildCustomize(); }, lock);
       });
     }
     const dirty = !cuEq(cu.pend, S.look);
@@ -761,15 +806,15 @@
     $('cuName').classList.toggle('prev', dirty);
     try { cuPaintPreview(); } catch (e) { /* preview is optional */ }
   }
-  $('cuEquip').onclick = () => { S.look = cleanLook(cu.pend); save(); BR.refresh(); toast('Outfit equipped'); buildCustomize(); };
+  $('cuEquip').onclick = () => { S.look = cleanLook(cu.pend, true); save(); BR.refresh(); toast('Outfit equipped'); buildCustomize(); };
   $('cuDefault').onclick = () => { cu.pend = Object.assign({}, DEFAULT_LOOK); S.look = Object.assign({}, DEFAULT_LOOK); save(); BR.refresh(); buildCustomize(); };
   function buildStats() {
     const st = S.stats, done = [st.wins >= 1, st.matches >= 5, st.sniperWins >= 1];
     const names = ['Win your first match', 'Play 5 matches', 'Win a match with the Sniper Rifle'];
     $('statlist').textContent = ['Matches played: ' + st.matches, 'Wins: ' + st.wins, 'Losses: ' + st.losses,
-      'Player level: ' + level() + ' (a new level every 3 wins)', 'Challenges completed: ' + done.filter(Boolean).length + ' / 3']
+      'Player level: ' + level() + '  (XP ' + (S.xp - xpTotal(level() - 1)) + ' / ' + xpNeed(level()) + ' to level ' + (level() + 1) + ')', 'Challenges completed: ' + done.filter(Boolean).length + ' / 3']
       .concat(names.map((n, i) => (done[i] ? '[x] ' : '[ ] ') + n))
-      .concat(['Rocket Launcher: ' + (rocketUnlocked() ? 'UNLOCKED' : 'locked - beat IMPOSSIBLE on every map (' + rocketDone() + ' / ' + MAP_IDS.length + ')')])
+      .concat(['Rocket Launcher: ' + (rocketUnlocked() ? 'UNLOCKED' : 'locked - win vs the robot on IMPOSSIBLE on ' + ROCKET_NEED + ' different maps (' + rocketDone() + ' / ' + ROCKET_NEED + ')')])
       .concat(['Skins unlocked: ' + SKINS.filter((k) => level() >= k.lvl).length + ' / ' + SKINS.length]).join('\n');
   }
   $('btnCustomize').onclick = () => { cu.pend = Object.assign({}, S.look); buildCustomize(); $('customize').hidden = false; };
@@ -853,7 +898,7 @@
     { id: 'ember',    name: 'Ember Guard',  set: { helm: 'default', upper: 'racer', pants: 'black',   boots: 'steel',   acc: 'scarf' } }
   ];
   // Anything that is not a known item id (saved data, or an opponent's data from the network) falls back to the default piece.
-  const cleanLook = (l) => { const o = {}; Object.keys(DEFAULT_LOOK).forEach((k) => { o[k] = l && typeof l === 'object' && typeof l[k] === 'string' && Object.prototype.hasOwnProperty.call(OUTFIT[k], l[k]) ? l[k] : DEFAULT_LOOK[k]; }); return o; };
+  const cleanLook = (l, mine) => { const o = {}; Object.keys(DEFAULT_LOOK).forEach((k) => { const v = l && typeof l === 'object' && typeof l[k] === 'string' ? l[k] : ''; o[k] = v && (Object.prototype.hasOwnProperty.call(OUTFIT[k], v) || rwReg(v)) && !(mine && rwLocked(v)) ? v : DEFAULT_LOOK[k]; }); return o; };
   const lookKey = (l) => Object.keys(DEFAULT_LOOK).map((k) => l[k]).join(',');
   const isDefaultLook = (l) => lookKey(l) === lookKey(DEFAULT_LOOK);
   const UPPER_C = { jacket: 0x5b6b3a, hoodie: 0x6f7a8e, tee: 0xeee6d2, racer: 0xc9302c, ember: 0x30323f };
@@ -864,13 +909,55 @@
     rain: { c: 0xf0c020, sole: 0x6b5a10, lace: 0xf0c020, tall: 1 }, steel: { c: 0x9aa3b8, sole: 0x3a4156, lace: 0x27e8ff }
   };
   const HAIR_M = 0x2e1d14, HAIR_F = 0x2e1d14;
-  S.look = cleanLook(S.look);
   const ITEM_SW = {
     helm: { default: 0x5a3a28, rift: 0x5b6fe0, cap: 0xc23b2e, hard: 0xf2b81c, beanie: 0x2fa7a0, visor: 0x6f7790, band: 0xd23a3a, none: 0x4a2f1a },
     upper: Object.assign({ default: 0x1a6bff }, UPPER_C), pants: Object.assign({ default: 0x17489a }, PANTS_C),
     boots: Object.fromEntries(Object.keys(BOOT_C).map((k) => [k, BOOT_C[k].c])),
     acc: { none: 0x6b7596, shades: 0x14142a, eyepatch: 0x14142a, headset: 0x2b2f45, scarf: 0xd23a3a, mask: 0x23243a }
   };
+  // ---- Milestone reward bundles (cosmetic only, never sold): one bundle every 20 levels, the pattern simply continues beyond level 200 ----
+  // A reward piece id is 'rw' + the unlock level written with letters (a=0 ... j=9), e.g. level 20 = 'rwca'. Every category (head, upper, pants, boots, accessory) has one.
+  const RW_TIERS = {
+    20:  { n: 'Azure Vanguard',     r: 'RARE',                c: [0x2f6fe0, 0xdfeaff, 0x27e8ff] },
+    40:  { n: 'Crimson Warden',     r: 'EXCLUSIVE',           c: [0xb0242f, 0xffd6c0, 0xff7a3a] },
+    60:  { n: 'Violet Phantom',     r: 'EPIC',                c: [0x6a3fc8, 0xe0d0ff, 0xc77dff] },
+    80:  { n: 'Emerald Reaper',     r: 'SPECIAL ELITE',       c: [0x1f9a5a, 0xd2ffe2, 0x7dff9b] },
+    100: { n: 'Golden Sovereign',   r: 'LEGENDARY',           c: [0xd9a21b, 0xfff2b8, 0xffe14a] },
+    120: { n: 'Obsidian Ember',     r: 'EXCLUSIVE',           c: [0x1d1d27, 0xff8a1f, 0xff4a1f] },
+    140: { n: 'Cyan Circuit',       r: 'ADVANCED RARE',       c: [0x12a3b8, 0x0b2a38, 0x7dfcff] },
+    160: { n: 'Rose Mirage',        r: 'SPECIAL COLLECTOR',   c: [0xd9708f, 0xffe4ec, 0xffd1a0] },
+    180: { n: 'Storm Titan',        r: 'ELITE',               c: [0x56627d, 0xcfd8ee, 0xf6e65a] },
+    200: { n: 'Prismatic Overlord', r: 'LEGENDARY COLLECTOR', c: [0xe8e8f4, 0x7a5cff, 0xff5cd0] }
+  };
+  const rwEnc = (L) => String(L).replace(/\d/g, (d) => 'abcdefghij'[d]);
+  const rwParse = (id) => { const m = typeof id === 'string' && /^rw([a-j]{2,6})$/.exec(id); if (!m) return 0; const L = +m[1].replace(/[a-j]/g, (c) => 'abcdefghij'.indexOf(c)); return L >= 20 && L <= 100000 && L % 20 === 0 && rwEnc(L) === m[1] ? L : 0; };
+  const hsl = (h, sa, li) => { h = ((h % 360) + 360) % 360; const a = sa * Math.min(li, 1 - li), f = (n) => { const k = (n + h / 30) % 12; return li - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return (Math.round(f(0) * 255) << 16) | (Math.round(f(8) * 255) << 8) | Math.round(f(4) * 255); };
+  const RW_MORE = ['Apex', 'Mythic', 'Eternal', 'Cosmic', 'Celestial', 'Infinite'], RW_RAR = ['MYTHIC', 'ASCENDANT', 'ETERNAL', 'COSMIC', 'CELESTIAL', 'INFINITE'];
+  const rwTheme = (L) => {
+    const t = RW_TIERS[L], idx = L / 20;
+    if (t) return { L, n: t.n, r: t.r, c1: t.c[0], c2: t.c[1], c3: t.c[2], v: idx % 5 };
+    const h = (L * 47) % 360, k = (idx - 11) % 6;
+    return { L, n: RW_MORE[k] + ' Class ' + L, r: RW_RAR[k] + ' COLLECTOR', c1: hsl(h, 0.62, 0.42), c2: hsl(h + 40, 0.5, 0.88), c3: hsl(h + 160, 0.9, 0.62), v: idx % 5 };
+  };
+  const RW_PIECE = { helm: 'Helm', upper: 'Armor', pants: 'Pants', boots: 'Boots', acc: 'Mantle' };
+  const rwLocked = (id) => { const L = rwParse(id); return !!L && level() < L; };
+  const rwReg = (id) => {                                   // makes the lists know this reward piece (once); false when the id is not a valid reward piece
+    const L = rwParse(id); if (!L) return false;
+    if (OUTFIT.helm[id]) return true;
+    const t = rwTheme(L);
+    Object.keys(RW_PIECE).forEach((k) => { OUTFIT[k][id] = t.n + ' ' + RW_PIECE[k]; });
+    UPPER_C[id] = t.c1; PANTS_C[id] = shade(t.c1, 0.8);
+    BOOT_C[id] = { c: shade(t.c1, 0.9), sole: t.c2, lace: t.c3, tall: 1 };
+    ITEM_SW.helm[id] = t.c1; ITEM_SW.upper[id] = t.c1; ITEM_SW.pants[id] = shade(t.c1, 0.8); ITEM_SW.boots[id] = shade(t.c1, 0.9); ITEM_SW.acc[id] = t.c3;
+    return true;
+  };
+  const rwTiers = () => { const top = Math.max(200, Math.floor(level() / 20) * 20 + 20), a = []; for (let L = 20; L <= top; L += 20) a.push(L); return a; };   // all of 20-200, then up to the next one you can reach
+  const rewardsAt = (L) => (L >= 20 && L % 20 === 0 ? [{ id: 'rw' + rwEnc(L), L, name: rwTheme(L).r + ' - ' + rwTheme(L).n.toUpperCase() + ' BUNDLE (LEVEL ' + L + ')' }] : []);
+  const rwBundle = (L) => { const id = 'rw' + rwEnc(L); rwReg(id); return { id, name: rwTheme(L).n, L, set: { helm: id, upper: id, pants: id, boots: id, acc: id } }; };
+  // Online: the match service only knows the original pieces (the backend list is unchanged), so opponents see the closest original piece for a reward piece. Your own screen always shows the real one.
+  const RW_FB = { helm: ['rift', 'cap', 'hard', 'beanie', 'visor'], upper: ['racer', 'ember', 'jacket', 'hoodie', 'tee'], pants: ['crimson', 'black', 'camo', 'denim', 'cargo'], boots: ['hitop', 'steel', 'combat', 'sneaker', 'rain'], acc: ['scarf', 'mask', 'headset', 'shades', 'eyepatch'] };
+  const netLook = (l) => { const o = {}; Object.keys(DEFAULT_LOOK).forEach((k) => { const L = rwParse(l[k]); o[k] = L ? RW_FB[k][(L / 20) % 5] : l[k]; }); return o; };
+  S.look = cleanLook(S.look, true);   // an unknown or still-locked piece in the saved outfit falls back to the default piece
   // Textures for a look are made on demand: id = gender + skin index, plus '|helm,upper,pants,boots,acc' when the outfit is not the default.
   // The default outfit keeps the original ids ('M0', 'F2' ...), which BootScene already builds. Used for you, and for an opponent's outfit sent by the match service.
   const lookIdFor = (G, skinI, look) => { const l = cleanLook(look); return G + skinI + (isDefaultLook(l) ? '' : '|' + lookKey(l)); };
@@ -927,7 +1014,17 @@
     else if (!masked) ln(14.8, 24.4, 19.8, 24.4, male ? 0xe8d8c8 : 0x4a2418, 1.1);          // one short mouth line
     // headgear (slimmer than before) + accessory, chosen by the equipped outfit
     const strap = 0x2b3324, hm = ap.helm;
-    if (hm === 'default') {                                                                    // plain rounded green helmet: dome + one darker brim band
+    const RL = rwParse(hm), RT = RL ? rwTheme(RL) : null;
+    if (RT) {                                                                                  // milestone reward helmet: tier colours, trim band, glow visor + one crest by tier
+      rrs(2.2, 0.8, 25.6, 12.8, 9, RT.c1); rrs(1.2, 9, 27.6, 3.6, 1.8, shade(RT.c1, 0.7)); rrs(1.4, 9.8, 5.6, 9, 2.6, shade(RT.c1, 0.82)); dot(4.2, 14, 0.9, RT.c3);
+      ln(4, 19, 10, 26, strap, 1.1); rr(3, 5.2, 24, 1.6, 0.8, RT.c2);
+      rrs(11, 5.4, 17, 4.6, 2.2, 0x14182c); ln(13, 7.7, 26, 7.7, RT.c3, 1.4);
+      if (RT.v === 0) poly([[11, 1.4], [15, -3.6], [19, 1.4]], RT.c2);                          // fin crest
+      else if (RT.v === 1) { poly([[5, 3], [1.5, -3], [9, 1.6]], RT.c2); poly([[25, 3], [28.5, -3], [21, 1.6]], RT.c2); }   // horns
+      else if (RT.v === 2) { g.lineStyle(1.3 * k, RT.c3, 1); g.strokeEllipse(15 * k + 2 * k, -1 * k + 2 * k, 17 * k, 4.6 * k, 24); }   // halo
+      else if (RT.v === 3) { ln(9, 2, 6.5, -3.5, RT.c2, 1.1); ci(6.5, -3.8, 1.4, RT.c3); ln(21, 2, 23.5, -3.5, RT.c2, 1.1); ci(23.5, -3.8, 1.4, RT.c3); }   // twin antennae
+      else { [8, 12, 16, 20].forEach((x, i) => poly([[x - 1.6, 2.2], [x, -2.4 - (i % 2) * 1.4], [x + 1.6, 2.2]], RT.c2)); }   // spikes
+    } else if (hm === 'default') {                                                             // plain rounded green helmet: dome + one darker brim band
       rr(1.2, 0.4, 27.6, 12.6, 9, hel); rr(0.8, 9, 28.4, 3.8, 1.9, shade(hel, 0.8));
       rr(1.6, 10.2, 4.6, 7, 2.2, shade(hel, 0.8)); ln(5.4, 17, 9.5, 24.5, strap, 0.9);        // ear flap + chin strap
     } else if (hm === 'rift') {
@@ -959,12 +1056,13 @@
     if (masked) { rrs(7.4, 22.2, 19.4, 5.8, 2.6, 0x22232f); ln(7.6, 23.4, 5, 21.6, 0x22232f, 1); ln(13, 24.4, 21, 24.4, 0x3a3d52, 0.7); }   // face mask under the eyes
     if (ap.acc === 'shades') { rr(9.2, 17.6, 8.2, 5, 2.2, 0x14142a); rr(18.4, 17.6, 8.2, 5, 2.2, 0x14142a); ln(17.4, 19.6, 18.5, 19.6, 0x14142a, 1.2); ln(10.4, 18.6, 13, 18.6, 0x6a74b8, 0.9); ln(19.6, 18.6, 22.2, 18.6, 0x6a74b8, 0.9); }
     else if (ap.acc === 'eyepatch') { ln(4, 13.5, 27, 17, 0x14142a, 1.2); rr(18.2, 17, 8.6, 6.6, 2.6, 0x14142a); }
+    else if (rwParse(ap.acc)) { const T = rwTheme(rwParse(ap.acc)); ln(6, 17.5, 7.5, 9, T.c2, 1.3); ci(6, 19.4, 3.2, shade(T.c1, 0.7)); dot(6, 19.4, 1.3, T.c3); ln(6.6, 22.2, 11, 25.6, T.c2, 0.9); }   // reward earpiece
     else if (ap.acc === 'headset') { ln(6, 17.5, 7.5, 7, 0x2b2f45, 1.4); ci(6, 19.4, 3.4, 0x2b2f45); dot(6, 19.4, 1.2, 0x27e8ff); ln(6.6, 22.5, 12.5, 27.8, 0x2b2f45, 1.1); ci(13, 28, 1.4, 0xff8a1f); }
     
   }
   function drawTorso(g, k, kind, pal, ap) {
     ap = ap || DEFAULT_LOOK;
-    const { rr, rrs, ci, dot, ln } = pen(g, k, 2, CHAR_LW, true), acc = pal[1];
+    const { rr, rrs, ci, dot, ln, poly } = pen(g, k, 2, CHAR_LW, true), acc = pal[1];
     if (kind === 'robot') {
       rrs(1, 0, 20, 22, 5, 0x8997b0); rrs(-0.5, 0.8, 5, 5, 2.5, 0x6b7a90); rrs(17.5, 0.8, 5, 5, 2.5, 0x6b7a90);
       rr(4, 3.5, 14, 10, 3, 0x1b1f33); rr(6.5, 6, 9, 2.2, 1, 0xff3355); dot(11, 11.4, 1.5, 0xffb347);
@@ -984,6 +1082,16 @@
       rrs(0.4, 0.4, 5, 5, 2.4, shade(uni, 0.6)); rrs(16.6, 0.4, 5, 5, 2.4, shade(uni, 0.6));   // small shoulder caps
       rrs(7, -1, 8, 3.4, 1.8, shade(uni, 0.55));                                              // collar
       rrs(2, 16.5, 18, 5.5, 2, DARK); rrs(8.2, 17, 5.6, 4.2, 1.2, acc); dot(11, 19.1, 0.8, 0xffffff);   // belt + buckle
+    } else if (rwParse(u)) {                                                                    // milestone reward armour: plate, trim, glowing core emblem by tier, shoulder caps, belt
+      const T = rwTheme(rwParse(u));
+      rrs(3.4, 0.8, 15.2, 15, 4.6, shade(uni, 0.72)); ln(11, 2.4, 11, 14.6, T.c2, 0.9); rrs(0.2, 0.2, 5.4, 5.4, 2.6, shade(uni, 0.62)); rrs(16.4, 0.2, 5.4, 5.4, 2.6, shade(uni, 0.62));
+      ln(1.4, 3, 4.4, 3, T.c2, 0.9); ln(17.6, 3, 20.6, 3, T.c2, 0.9); rrs(7, -1.2, 8, 3.4, 1.8, shade(uni, 0.55));
+      if (T.v === 0) poly([[11, 5], [14.4, 8.6], [11, 12.2], [7.6, 8.6]], T.c3);               // diamond
+      else if (T.v === 1) ci(11, 8.6, 3.2, T.c3);                                               // round core
+      else if (T.v === 2) { poly([[6.6, 7], [11, 11.6], [15.4, 7]], T.c3); poly([[6.6, 4], [11, 8.6], [15.4, 4]], T.c2); }   // chevrons
+      else if (T.v === 3) { rr(6.4, 7.6, 9.2, 2.2, 1, T.c3); rr(9.9, 4.4, 2.2, 8.6, 1, T.c3); }  // cross
+      else { for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * 1.2566; ln(11, 8.6, 11 + 3.6 * Math.cos(a), 8.6 + 3.6 * Math.sin(a), T.c3, 1.1); } dot(11, 8.6, 1.3, T.c2); }   // star burst
+      rrs(2, 16.5, 18, 5.5, 2, shade(uni, 0.45)); rrs(8.2, 17, 5.6, 4.2, 1.2, T.c3); dot(11, 19.1, 0.8, T.c2);
     } else if (u === 'jacket') {
       ln(11, 1.5, 11, 19, 0xd7ddc0, 1); rr(4, 6, 5.6, 4.6, 1.2, shade(uni, 0.78)); rr(12.4, 6, 5.6, 4.6, 1.2, shade(uni, 0.78)); dot(6.8, 7, 0.6, 0xd7ddc0); dot(15.2, 7, 0.6, 0xd7ddc0);
       rrs(6.4, -1.2, 9.2, 4, 2, shade(uni, 0.7)); rrs(2, 18.4, 18, 3.6, 1.6, shade(uni, 0.7));  // collar + hem
@@ -1000,6 +1108,7 @@
       rrs(3.8, 1, 14.4, 14, 4.5, 0x1d1f2b); ln(6, 3, 16, 3, 0xff8a1f, 1.2); ln(6, 6, 16, 6, 0xff8a1f, 1.2); ln(6, 9, 16, 9, 0xff8a1f, 1.2);
       rrs(0.4, 0.4, 5, 5, 2.4, 0x1d1f2b); rrs(16.6, 0.4, 5, 5, 2.4, 0x1d1f2b); rrs(2, 16.5, 18, 5.5, 2, 0x1d1f2b); dot(11, 19.1, 1, 0xff8a1f);
     }
+    if (rwParse(ap.acc)) { const T = rwTheme(rwParse(ap.acc)); rrs(4.2, -2, 13.6, 5.2, 2.4, T.c1); rr(4.8, 0.2, 12.4, 1.2, 0.6, T.c2); rrs(13.6, 2.6, 3.8, 10.5, 1.6, shade(T.c1, 0.8)); dot(15.5, 11.6, 1.1, T.c3); ln(15.5, 4.4, 15.5, 10, T.c2, 0.7); }   // reward mantle + glowing tassel
     if (ap.acc === 'scarf') { rrs(4.6, -1.8, 12.8, 5, 2.4, 0xd23a3a); rrs(13.8, 2.4, 3.4, 9, 1.6, 0xb02a2a); ln(15.5, 5, 15.5, 11, 0xff8a8a, 0.7); }   // scarf + tail
   }
   const pantsCol = (ap, pal) => (ap.pants === 'default' ? shade(pal[0], 0.88) : PANTS_C[ap.pants]);
@@ -1015,17 +1124,20 @@
     else if (p === 'camo') { [[2.6, 2], [5.4, 4], [3, 6.4], [6, 7.4]].forEach(([x, y]) => dot(x, y, 1.3, 0x2f4527)); dot(4.4, 5.2, 1, 0x8a7a4a); }
     else if (p === 'crimson') { rr(6.6, 0.6, 1.4, 8, 0.6, 0xffffff); }
     else if (p === 'black') { rr(2, 3.4, 5, 3.6, 1, 0x3a3c4c); }
+    else if (rwParse(p)) { const T = rwTheme(rwParse(p)); rr(6.4, 0.6, 1.5, 8, 0.6, T.c2); rr(2, 3.4, 4, 3.4, 1, shade(c, 0.78)); dot(4, 5.1, 0.7, T.c3); }
   }
   function drawShin(g, k, kind, pal, ap) {
     ap = ap || DEFAULT_LOOK;
-    const { rr, rrs, ln } = pen(g, k, 2, CHAR_LW, true), robot = kind === 'robot', c = robot ? 0x8997b0 : pantsCol(ap, pal), B = robot ? { c: 0x4b566b, sole: 0x555a77, lace: 0x7a86a8 } : BOOT_C[ap.boots];
+    const { rr, rrs, ln, ci } = pen(g, k, 2, CHAR_LW, true), robot = kind === 'robot', c = robot ? 0x8997b0 : pantsCol(ap, pal), B = robot ? { c: 0x4b566b, sole: 0x555a77, lace: 0x7a86a8 } : BOOT_C[ap.boots];
     rrs(1.3, 0, 6.4, 5.4, 1.8, c);                                                         // lower leg
     if (!robot && ap.pants === 'black') rrs(1.4, -0.9, 6.2, 3.6, 1.8, 0x707486);   // knee pad
     if (ap.pants === 'crimson') rr(6.2, 0, 1.3, 5, 0.6, 0xffffff);
+    if (!robot && rwParse(ap.pants)) { const T = rwTheme(rwParse(ap.pants)); rr(6.2, 0, 1.3, 5, 0.6, T.c2); rrs(1.4, -0.9, 6.2, 3.4, 1.8, shade(c, 0.7)); }
     if (!robot && B.tall) rrs(0.9, 1.4, 7.2, 4.8, 1.6, B.c);                                // tall boot shaft
     rrs(-0.2, 3.9, 9.6, 5.5, 2.7, B.c);                                                      // boot
     if (ap.boots !== 'default' || robot) { const lc = B.lace; ln(2.2, 5.4, 6.8, 5.4, lc, 0.8); ln(2.2, 6.8, 6.8, 6.8, lc, 0.8); }   // laces (outfit boots only)
     rr(-0.4, 9, 10, 2, 1, B.sole);    // sole + accent
+    if (!robot && rwParse(ap.boots)) { ln(1.8, 4.8, 7.6, 4.8, B.lace, 1); ci(4.4, 7.4, 1.1, B.lace); }   // reward boots: glowing strip + stud
   }
   function drawArm(g, k, kind, pal, ap) {
     ap = ap || DEFAULT_LOOK;
@@ -1037,6 +1149,7 @@
     else if (u === 'default') { }
     else if (u === 'racer') { rr(0.6, 3.2, 10, 0.9, 0.4, 0xffffff); }
     else if (u === 'ember') { ln(6, 1.4, 6, 5.6, 0xff8a1f, 1.1); }
+    else if (rwParse(u)) { const T = rwTheme(rwParse(u)); rr(2.4, 3.1, 7, 0.9, 0.4, T.c2); rrs(8.6, 0.9, 2.6, 5.2, 1, shade(c, 0.7)); ln(10, 1.2, 10, 5.8, T.c3, 0.8); }
     else { rrs(8.6, 0.9, 2.6, 5.2, 1, shade(c, 0.7)); }                                     // cuff
     const hc = robot ? 0x4b566b : (u === 'default' ? skin : 0x2a2c3e);
     rrs(9.5, 1, 6.6, 5.2, 2.6, hc);                                 // hand / glove
@@ -1265,7 +1378,7 @@
       joinRoom(cb, info, code) { return connect(cb, info, { t: 'join', code }, 'JOINING ROOM ' + code + '...'); }
     };
   }
-  const myInfo = () => ({ name: S.name, gender: S.gender, skin: S.skin, look: S.look, lvl: xpLevel(S.xp) });
+  const myInfo = () => ({ name: S.name, gender: S.gender, skin: S.skin, look: netLook(S.look), lvl: xpLevel(S.xp) });
   // opponent data comes from the network: every field is validated before it is used
   function cleanOpponent(o) {
     if (!o || typeof o !== 'object') return null;
@@ -3349,7 +3462,7 @@
       // The server drives the flow: phase 'weapon' -> weapon screen, 'countdown' -> spawn + 3-2-1, 'fight', then 'round_end' (and 'match_end' after the last round).
       // Each round re-creates this scene (like the robot series); the live connection and any early messages are kept by the service in between.
       mpInit() {
-        const mp = this.mp; this.mySlot = mp.slot; SER.active = true;
+        const mp = this.mp; this.mySlot = mp.slot; SER.active = true; if (!mp.sid) mp.sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
         this.mpFid = 0; this.rs = null; this.mpNext = 0; this.mpGone = false; this.mpLeaving = false; this.mpHold = []; this.mpMine = null; this.mpOver = false; this.mpEndObjs = [];
         this.mpPhaseSeen = false; this.mpRoundDone = false; this.mpOppLeft = false; this.mpWhy = null; this.mpWait = null; this.mpFightAt = 0;   // (Phaser re-uses this scene object on every restart: nothing may carry over)
         this.mpFinal = null; this.mpSeriesShown = false; this.mpPanelAt = 0; this.mpNextMsg = false; this.mpReOpen = null; this.mpReState = 'none'; this.mpPeerUntil = 0; this.mpDown = false; this.mpCd = null;
@@ -3375,7 +3488,7 @@
           case 'peer': if (m.state === 'away') { this.mpPeerUntil = this.time.now + (+m.ms || 10000); } else { this.mpPeerUntil = 0; this.mpNetText(''); } break;
           case 'rematch_open': this.mpRematchOpen(m); break;
           case 'rematch_vote': this.mpReState = this.mpReState === 'me' ? 'me' : 'them'; this.mpEndScreen(); break;
-          case 'rematch_go': this.mpLeaving = true; SER.active = false; BR.go('Arena'); break;
+          case 'rematch_go': this.mpLeaving = true; SER.active = false; this.mp.sid = null; BR.go('Arena'); break;
           case 'rematch_end': this.mpRematchEnd(m.reason); break;
           case 'left': if (m.lost) this.mpLeft(true); else this.mpOppLeft = true; break;              // the 'match_end' that follows carries the result
           case 'closed': if (!this.mpOver) this.mpLeft(true); break;
@@ -3443,6 +3556,10 @@
         if (Array.isArray(m.health)) { this.player.hp = m.health[slot]; this.bot.hp = m.health[1 - slot]; }
         const draw = m.winner === null || m.winner === undefined, won = m.winner === slot;
         this.mpHalt(); SER.p = sc[slot] | 0; SER.b = sc[1 - slot] | 0; this.refreshScore();
+        if (!this.mpGone && !this.mpPeerUntil && this.mySlot !== undefined) {   // a round that was really played to its end pays XP (never for a disconnect / abandoned match)
+          const xr = XPS.reward('o' + this.mp.sid + 'r' + (m.round | 0), [['Match completed', XP_O.done], ['Participation', XP_O.part]].concat(won ? [['Victory bonus', XP_O.win]] : []));
+          if (xr) this.time.delayedCall(700, () => XPS.summary(xr));
+        }
         AUD.sfx(draw ? 'defeat' : won ? 'victory' : 'defeat');
         if (!draw) {
           const tg = won ? this.bot : this.player; tg.hp = 0; tg.alive = false; tg.setAcceleration(0, 0);
@@ -3764,10 +3881,12 @@
         S.stats.matches++;
         if (playerWon) { S.stats.wins++; if (this.player.wk === 'sniper') S.stats.sniperWins++; } else S.stats.losses++;
         if (playerWon && S.difficulty === 'impossible' && !BR.mpMap && MAPS[this.mapId] && MAP_IDS.includes(this.mapId) && !S.rocketMaps[this.mapId]) {   // achievement: robot beaten on IMPOSSIBLE on this map
-          S.rocketMaps[this.mapId] = true;
-          toast(rocketUnlocked() ? 'ACHIEVEMENT: ROCKET LAUNCHER UNLOCKED! Pick it in weapon selection.' : 'ACHIEVEMENT: IMPOSSIBLE cleared on ' + MAPS[this.mapId].name + ' (' + rocketDone() + '/' + MAP_IDS.length + ' for the Rocket Launcher)');
+          const wasRk = rocketUnlocked(); S.rocketMaps[this.mapId] = true;
+          if (rocketUnlocked() && !wasRk) this.time.delayedCall(1800, () => XPS.banner('ROCKET LAUNCHER UNLOCKED', 'Special reward: 4 IMPOSSIBLE wins on 4 different maps. Pick it in weapon selection (Play vs Robot).')); else if (!wasRk) toast('ACHIEVEMENT: IMPOSSIBLE cleared on ' + MAPS[this.mapId].name + ' (' + rocketDone() + '/' + ROCKET_NEED + ' maps for the Rocket Launcher)');
         }
+        const xr = XPS.reward('r' + SER.sid + 'm' + SER.match, [['Match completed', XP_R.done]].concat(playerWon ? [['Victory bonus', XP_R.win]].concat(XP_R.tier[S.difficulty] ? [[(DIFFS[S.difficulty] ? DIFFS[S.difficulty].name : String(S.difficulty).toUpperCase()) + ' difficulty', XP_R.tier[S.difficulty]]] : []) : []));
         save(); (playerWon ? this.player : this.bot).pose = 'win';
+        if (xr) this.time.delayedCall(700, () => XPS.summary(xr));
         const done = SER.p >= 2 || SER.b >= 2;                    // first to 2 wins ends the series immediately
         this.time.delayedCall(900, () => { if (done) this.showSeriesEnd(); else this.showTransition(playerWon); });
       }
@@ -3818,6 +3937,7 @@
         const ptr = this.input.activePointer; ptr.updateWorldPoint(this.cameras.main);
         for (const f of [this.player, this.bot]) if (f.reloadUntil && time >= f.reloadUntil) { f.ammo = WEAPONS[f.wk].mag; f.reloadUntil = 0; }
         this.updatePlayer(time, ptr); if (this.mp) this.updateRemote(time); else this.updateBot(time);
+        if (this.state === 'fight') this.separateBodies();
         for (const f of this.mp ? [this.player] : [this.player, this.bot]) this.recover(f);
         for (const b of this.bullets.getChildren().slice()) if (time - b.born > b.life || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) b.destroy();
         for (const f of [this.player, this.bot]) this.animate(f, time, delta);
@@ -3929,6 +4049,21 @@
         else if (cx > r.r && b.acceleration.x >= 0) { const v = gapR < b.width ? -60 : 60; if (v < 0 ? b.velocity.x > v : b.velocity.x < v) b.velocity.x = v; }
       }
       // Last resort: anyone who ends up outside the arena is put back on safe ground
+      // Characters are solid: two living fighters never share the same space. The push is sideways only, so nobody can stand inside or balance on the other,
+      // nobody is launched, and bullets still use the normal body boxes (nothing here makes anyone immune or blocks a shot). Online, each side only moves ITS OWN fighter
+      // (half of the overlap each, because the opponent's screen does the same), so both screens settle on the same gap.
+      separateBodies() {
+        const a = this.player, b = this.bot; if (!a.alive || !b.alive || !a.body || !b.body) return;
+        const ab = a.body, bb = b.body, ox = Math.min(ab.right, bb.right) - Math.max(ab.left, bb.left), oy = Math.min(ab.bottom, bb.bottom) - Math.max(ab.top, bb.top);
+        if (ox <= 0 || oy <= 3) return;                                     // not touching (or only feet-on-head level: handled once the fall sinks 3px)
+        const dir = ab.center.x === bb.center.x ? (a.x <= W / 2 ? -1 : 1) : (ab.center.x < bb.center.x ? -1 : 1);   // direction `a` is pushed (b gets the opposite)
+        const blockedA = dir < 0 ? ab.blocked.left : ab.blocked.right, blockedB = dir < 0 ? bb.blocked.right : bb.blocked.left;
+        let pa, pb;
+        if (this.mp) { pa = blockedA ? 0 : (ox * 0.55) + 0.5; pb = 0; }       // online: only my own fighter moves
+        else { pa = blockedA ? 0 : ox * (blockedB ? 1 : 0.5) + 0.25; pb = blockedB ? 0 : ox * (blockedA ? 1 : 0.5) + 0.25; }
+        const mv = (f, d, v) => { d = Math.min(d, 7); if (!d) return; f.x += v * d; f.body.x += v * d; if (v * f.body.velocity.x < 0) f.body.velocity.x *= 0.3; };   // never faster than 7px a frame: smooth, no teleport
+        mv(a, pa, dir); mv(b, pb, -dir);
+      }
       recover(f) { if (f.y > 570 || f.y < -250 || f.x < -5 || f.x > W + 5) { f.setPosition(this.mapId !== 'neon' ? (f.x < W / 2 ? 80 : 880) : Phaser.Math.Clamp(f.x, 40, W - 40), this.spawnY).setVelocity(0, 0); f.rot = 0; } }
       // Is there floor under x within 'drop' units below the robot's feet? (so it never walks off a high platform edge; small steps such as crates are fine)
       supportAt(x, feet, drop) { if (x < 14 || x > W - 14) return false; return this.rects.some((r) => x >= r.l && x <= r.r && r.t >= feet - 8 && r.t <= feet + (drop || 14)); }
@@ -3943,7 +4078,9 @@
         const b = this.bot, p = this.player;
         if (!b.alive) { b.setAccelerationX(0); return; }
         const ground = this.onGround(b), w = WEAPONS[b.wk], dx = p.x - b.x, adx = Math.abs(dx), toward = dx < 0 ? -1 : 1, feet = b.body.bottom;
-        const D = diff();
+        const D = diff(), X = AIX[S.difficulty] || AIX.normal;
+        const los = p.alive && this.segHitSolid(b.x, b.y - 19, p.x, p.y - 19, 2) === null;   // a clear line to you: no wall, crate or platform in between
+        if (los && !this.hadLos) this.seenAt = time; this.hadLos = los;
         const H = this.pHist || (this.pHist = []); H.push([time, p.x, p.y]); while (H.length > 2 && time - H[0][0] > 1500) H.shift();
         let tx = p.x, ty = p.y;
         if (D.react > 0) { const tt = time - D.react; let k = 0; while (k < H.length - 1 && H[k + 1][0] <= tt) k++; tx = H[k][1]; ty = H[k][2]; }          // aims where you were D.react ms ago
@@ -3961,6 +4098,8 @@
           this.botNextMove = time + Phaser.Math.Between(D.think[0], D.think[1]);
           const pref = w.pref * D.prefMul;
           this.botDir = adx > pref + 60 ? toward : adx < pref - 90 ? -toward : Phaser.Utils.Array.GetRandom(D.strafe ? [toward, -toward, -toward] : [0, 0, toward, -toward]);
+          if (X.kite && b.hp < P.health * X.kite && adx < pref + 140) this.botDir = -toward;               // badly hurt: back off and keep range
+          else if (!los && D.engage >= 1 && p.alive && Math.random() < 0.8) this.botDir = toward;           // no line to you: reposition instead of wasting shots
           if (D.engage < 1 && Math.random() > D.engage) this.botDir = Phaser.Utils.Array.GetRandom([0, 0, toward, -toward]);        // low levels often just dither
           this.climb = null;
           if (ground && feet - p.body.bottom > 70 && Math.random() < D.climb) {                    // player is higher up: find a platform to step onto
@@ -4001,9 +4140,12 @@
           }
         }
 
-        if (p.alive && time >= this.botNextShot && adx < w.range * 1.1 && this.canFire(b, time)) {
+        if (b.burst && time - (b.lastShot || 0) > 900) b.burst = 0;                                   // the spray settles after a short pause
+        if (p.alive && los && time - (this.seenAt || 0) >= X.sight && time >= this.botNextShot && adx < w.range * 1.1 && this.canFire(b, time)) {
           if (D.fire < 1 && Math.random() > D.fire) this.botNextShot = time + 350;                 // low levels sometimes hold fire
-          else { b.aim += Phaser.Math.FloatBetween(-D.aimErr, D.aimErr); this.fire(b, time); this.botNextShot = time + w.interval * D.shotMul + Phaser.Math.Between(D.shotRand[0], D.shotRand[1]); }
+          else {
+            const err = D.aimErr * (0.6 + 0.8 * Math.min(1, adx / w.range)) * (1 + X.mov * Math.min(1, Math.abs(p.body.velocity.x) / 200)) + X.spray * Math.min(6, b.burst || 0);   // farther, faster targets and long bursts are harder to hit
+            b.aim += Phaser.Math.FloatBetween(-err, err); b.burst = (b.burst || 0) + 1; this.fire(b, time); this.botNextShot = time + w.interval * D.shotMul + Phaser.Math.Between(D.shotRand[0], D.shotRand[1]); }
         }
         if (!b.reloadUntil && b.ammo < w.mag * D.reloadAt && adx > w.range * (D.reloadAt > 0.3 ? 0.7 : 1)) this.reload(b, time);
       }
