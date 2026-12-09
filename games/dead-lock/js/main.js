@@ -177,9 +177,9 @@
       if (typeof j.uiVol === 'number' && isFinite(j.uiVol)) S.uiVol = Math.min(1, Math.max(0, j.uiVol));
       if (j.map === 'nature' || j.map === 'desert' || j.map === 'bunker' || j.map === 'frozen' || j.map === 'school' || j.map === 'hospital' || j.map === 'factory') S.map = j.map;
       if (j.rocketMaps && typeof j.rocketMaps === 'object') for (const m of Object.keys(MAPS)) if (j.rocketMaps[m] === true) S.rocketMaps[m] = true;   // maps where IMPOSSIBLE was beaten
-      if (Number.isFinite(+j.xp) && +j.xp >= 0) S.xp = Math.min(1e9, Math.floor(+j.xp));          // player XP (levels are unlimited)
+      if (Number.isFinite(+j.xp) && +j.xp >= 0) S.xp = Math.min(1e12, Math.floor(+j.xp));          // player XP (levels are unlimited)
       if (j.xpv !== 2) { const oldL = 1 + Math.floor(S.xp / 50), winL = 1 + Math.floor((j.stats && +j.stats.wins || 0) / 3); S.xp = Math.min(1e9, 4 * (Math.max(oldL, winL) - 1) ** 2 + 76 * (Math.max(oldL, winL) - 1)); S.xpMs = 0; }   // one-time move from the old systems: nobody loses a level
-      if (Array.isArray(j.rw)) S.rw = j.rw.filter((x) => typeof x === 'string').slice(0, 200);   // unlocked reward bundles
+      if (Array.isArray(j.rw)) S.rw = j.rw.filter((x) => typeof x === 'string').slice(0, 5000);   // unlocked reward bundles
       if (Number.isFinite(+j.xpMs) && +j.xpMs >= 0) S.xpMs = Math.min(59999, Math.floor(+j.xpMs));   // the part of the current minute already played
       if (j.stats && typeof j.stats === 'object') for (const k of Object.keys(S.stats)) { const n = Number(j.stats[k]); if (isFinite(n) && n >= 0) S.stats[k] = Math.floor(n); }
     }
@@ -643,7 +643,7 @@
   function refreshUI() {
     $('uname').textContent = S.name || 'Set username';
     $('info').textContent = (S.name || 'PLAYER') + '\n' + (S.gender === 'female' ? 'Female' : 'Male') + ' soldier\nWeapon: ' + WEAPONS[S.weapon].name;
-    $('btnSound').innerHTML = S.sound ? '&#128266;' : '&#128263;';
+    $('btnSound').innerHTML = S.sound ? '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" ><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.2 9a4.2 4.2 0 0 1 0 6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" ><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     $('sToggle').textContent = 'SOUND: ' + (S.sound ? 'ON' : 'OFF'); $('sIntro').textContent = 'SHOW INTRO: ' + (S.showIntro ? 'ON' : 'OFF');
     document.querySelectorAll('#wgrid .wcard').forEach((c) => {
       const on = c.dataset.w === S.weapon, lk = isLocked(c.dataset.w);
@@ -787,9 +787,9 @@
     } else if (cu.tab === 'bundles') {
       $('cuHint').textContent = 'A bundle is a ready-made outfit. Preview it, then press EQUIP. You can still swap single pieces afterwards.';
       BUNDLES.concat(rwTiers().map(rwBundle)).forEach((bd) => {
-        const rl = bd.L || 0, lock = rl && level() < rl, L = cleanLook(bd.set), sel = !lock && cuEq(cu.pend, L), eq = !lock && cuEq(S.look, L);
-        card(bd.name + (rl ? ' (' + rwTheme(rl).r + ')' : ''), 'linear-gradient(90deg,' + [L.helm, L.upper, L.pants, L.boots].map((v, i) => hx([ITEM_SW.helm, ITEM_SW.upper, ITEM_SW.pants, ITEM_SW.boots][i][v])).join(',') + ')', lock ? 'LOCKED - reach level ' + rl : (eq ? 'EQUIPPED' : (sel ? 'PREVIEWING' : (rl ? 'UNLOCKED' : ''))), sel, eq,
-          () => { cu.pend = L; buildCustomize(); }, lock);
+        const rl = bd.L || 0, lock = rl && level() < rl, L = cleanLook(bd.set), sel = cuEq(cu.pend, L), eq = !lock && cuEq(S.look, L);
+        card(bd.name + (rl ? ' (' + rwTheme(rl).r + ')' : ''), 'linear-gradient(90deg,' + [L.helm, L.upper, L.pants, L.boots].map((v, i) => hx([ITEM_SW.helm, ITEM_SW.upper, ITEM_SW.pants, ITEM_SW.boots][i][v])).join(',') + ')', lock ? 'LOCKED - reach level ' + rl : (eq ? 'EQUIPPED' : (sel ? 'PREVIEWING' : (rl ? 'CLAIMED' : ''))), sel, eq,
+          () => { cu.pend = L; buildCustomize(); }, false);
       });
     } else {
       const cat = cu.tab; $('cuHint').textContent = 'Pick one piece per category - mix pieces from different sets, then press EQUIP.';
@@ -797,13 +797,15 @@
       Object.keys(OUTFIT[cat]).sort((a, b) => (rwParse(a) || 0) - (rwParse(b) || 0)).forEach((id) => {
         const sel = cu.pend[cat] === id, eq = S.look[cat] === id, rl = rwParse(id), lock = rl && level() < rl;
         if (rl && rl > Math.max(200, Math.floor(level() / 20) * 20 + 20)) return;
-        card(OUTFIT[cat][id], hx(ITEM_SW[cat][id]), lock ? 'LOCKED - reach level ' + rl : (eq ? 'EQUIPPED' : (sel ? 'PREVIEWING' : (rl ? 'UNLOCKED' : ''))), sel, eq, () => { cu.pend[cat] = id; buildCustomize(); }, lock);
+        card(OUTFIT[cat][id], hx(ITEM_SW[cat][id]), lock ? 'LOCKED - reach level ' + rl : (eq ? 'EQUIPPED' : (sel ? 'PREVIEWING' : (rl ? 'CLAIMED' : ''))), sel, eq, () => { cu.pend[cat] = id; buildCustomize(); }, false);
       });
     }
     const dirty = !cuEq(cu.pend, S.look);
-    $('cuEquip').disabled = !dirty; $('cuDefault').disabled = isDefaultLook(S.look) && !dirty;
+    const lk = lockedIn(cu.pend), arNow = armorOf(S.look), arNew = armorOf(cu.pend, true);
+    $('cuEquip').disabled = !dirty || !!lk; $('cuEquip').textContent = lk ? 'LOCKED' : 'EQUIP'; $('cuDefault').disabled = isDefaultLook(S.look) && !dirty;
     $('cuName').textContent = (dirty ? 'PREVIEW: ' : 'EQUIPPED: ') + OUTFIT_CATS.map(([k]) => OUTFIT[k][cu.pend[k]]).join(' / ');
     $('cuName').classList.toggle('prev', dirty);
+    const ae = $('cuArmor'); if (ae) { const d = Math.round((arNew - arNow) * 10) / 10; ae.innerHTML = ''; const l1 = document.createElement('div'); l1.textContent = (lk ? 'LOCKED - reach level ' + lk + ' to equip.  ' : '') + 'ARMOR: ' + arNew + '%' + (dirty ? '  (now ' + arNow + '%, ' + (d >= 0 ? '+' : '') + d + '%)' : ''); const l2 = document.createElement('div'); l2.className = 'sm2'; l2.textContent = 'Armor cuts damage taken in Player vs Robot (max ' + ARMOR_MAX + '%). Online 1v1 uses equal armor for everyone.'; ae.append(l1, l2); }
     try { cuPaintPreview(); } catch (e) { /* preview is optional */ }
   }
   $('cuEquip').onclick = () => { S.look = cleanLook(cu.pend, true); save(); BR.refresh(); toast('Outfit equipped'); buildCustomize(); };
@@ -812,7 +814,7 @@
     const st = S.stats, done = [st.wins >= 1, st.matches >= 5, st.sniperWins >= 1];
     const names = ['Win your first match', 'Play 5 matches', 'Win a match with the Sniper Rifle'];
     $('statlist').textContent = ['Matches played: ' + st.matches, 'Wins: ' + st.wins, 'Losses: ' + st.losses,
-      'Player level: ' + level() + '  (XP ' + (S.xp - xpTotal(level() - 1)) + ' / ' + xpNeed(level()) + ' to level ' + (level() + 1) + ')', 'Challenges completed: ' + done.filter(Boolean).length + ' / 3']
+      'Armor (Player vs Robot): ' + armorOf(S.look) + '%  (reward bundles only, max ' + ARMOR_MAX + '%)\n' + 'Player level: ' + level() + '  (XP ' + (S.xp - xpTotal(level() - 1)) + ' / ' + xpNeed(level()) + ' to level ' + (level() + 1) + ')', 'Challenges completed: ' + done.filter(Boolean).length + ' / 3']
       .concat(names.map((n, i) => (done[i] ? '[x] ' : '[ ] ') + n))
       .concat(['Rocket Launcher: ' + (rocketUnlocked() ? 'UNLOCKED' : 'locked - win vs the robot on IMPOSSIBLE on ' + ROCKET_NEED + ' different maps (' + rocketDone() + ' / ' + ROCKET_NEED + ')')])
       .concat(['Skins unlocked: ' + SKINS.filter((k) => level() >= k.lvl).length + ' / ' + SKINS.length]).join('\n');
@@ -953,10 +955,16 @@
   };
   const rwTiers = () => { const top = Math.max(200, Math.floor(level() / 20) * 20 + 20), a = []; for (let L = 20; L <= top; L += 20) a.push(L); return a; };   // all of 20-200, then up to the next one you can reach
   const rewardsAt = (L) => (L >= 20 && L % 20 === 0 ? [{ id: 'rw' + rwEnc(L), L, name: rwTheme(L).r + ' - ' + rwTheme(L).n.toUpperCase() + ' BUNDLE (LEVEL ' + L + ')' }] : []);
+  // ---- Armor: ONLY milestone reward pieces carry armor (free / normal cosmetics always give 0). Each reward piece gives a fifth of its bundle's armor; the total is capped. ----
+  const ARMOR_MAX = 30;                                     // percent of damage removed at most: nobody can become invincible
+  const rwArmor = (L) => Math.min(ARMOR_MAX, 2 + 2 * (L / 20));   // level 20 bundle 4%, 40: 6%, 60: 8% ... 200: 22%, 280 and beyond: 30% (the cap)
+  const armorOf = (look, preview) => { let a = 0; Object.keys(RW_PIECE).forEach((k) => { const L = rwParse(look && look[k]); if (L && (preview || level() >= L)) a += rwArmor(L) / 5; }); return Math.min(ARMOR_MAX, Math.round(a * 10) / 10); };
+  const lockedIn = (look) => { let m = 0; Object.keys(RW_PIECE).forEach((k) => { const L = rwParse(look && look[k]); if (L && level() < L) m = Math.max(m, L); }); return m; };
   const rwBundle = (L) => { const id = 'rw' + rwEnc(L); rwReg(id); return { id, name: rwTheme(L).n, L, set: { helm: id, upper: id, pants: id, boots: id, acc: id } }; };
   // Online: the match service only knows the original pieces (the backend list is unchanged), so opponents see the closest original piece for a reward piece. Your own screen always shows the real one.
   const RW_FB = { helm: ['rift', 'cap', 'hard', 'beanie', 'visor'], upper: ['racer', 'ember', 'jacket', 'hoodie', 'tee'], pants: ['crimson', 'black', 'camo', 'denim', 'cargo'], boots: ['hitop', 'steel', 'combat', 'sneaker', 'rain'], acc: ['scarf', 'mask', 'headset', 'shades', 'eyepatch'] };
   const netLook = (l) => { const o = {}; Object.keys(DEFAULT_LOOK).forEach((k) => { const L = rwParse(l[k]); o[k] = L ? RW_FB[k][(L / 20) % 5] : l[k]; }); return o; };
+  { for (let L = 20; L <= level() && L <= 100000; L += 20) { const id = 'rw' + rwEnc(L); if (!S.rw.includes(id) && S.rw.length < 5000) S.rw.push(id); } }   // bundles you already earned count as claimed (older saves)
   S.look = cleanLook(S.look, true);   // an unknown or still-locked piece in the saved outfit falls back to the default piece
   // Textures for a look are made on demand: id = gender + skin index, plus '|helm,upper,pants,boots,acc' when the outfit is not the default.
   // The default outfit keeps the original ids ('M0', 'F2' ...), which BootScene already builds. Used for you, and for an opponent's outfit sent by the match service.
@@ -3386,7 +3394,7 @@
     class LobbyScene extends Phaser.Scene {
       constructor() { super('Lobby'); }
       create() {
-        document.body.classList.remove('ingame'); AUD.musicSet('lobby');
+        document.body.classList.remove('ingame', 'mplive'); AUD.musicSet('lobby');
         bindFit(this); drawGarage(this);                  // lobby-only background (the arenas keep their own)
         this.add.ellipse(480, 500, 190, 20, OUT, 0.3).setDepth(3);
         this.rig = makeRig(this, lookId(), S.weapon, 3.6, 5);
@@ -3406,7 +3414,7 @@
     class ArenaScene extends Phaser.Scene {
       constructor() { super('Arena'); }
       create() {
-        document.body.classList.add('ingame'); BR.over = false; T.aimAng = null;      // (touch) each match starts with the default aim until the aim stick is used
+        document.body.classList.add('ingame'); document.body.classList.toggle('mplive', !!BR.mpLive); BR.over = false; T.aimAng = null;      // (touch) each match starts with the default aim until the aim stick is used
         if (!SER.active) serReset();                  // a fresh series starts whenever Play vs Robot / PLAY AGAIN begins one
         this.input.mouse.disableContextMenu(); M.down = false; M.latch = false;
         // Phaser rebuilds the physics world on every scene restart (match 2/3, PLAY AGAIN, back from lobby) using the canvas
@@ -3794,8 +3802,8 @@
         cap(14 + 10, 'PLAYER', '#27e8ff'); cap(W - 14 - BW + 10, oppName().slice(0, 9), '#ff9a3c');
         const num = (x) => this.add.text(x, BY + 29, '0', { fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '30px', color: '#ffffff', stroke: '#000000', strokeThickness: 3 }).setOrigin(1, 0.5).setDepth(11);
         this.pScoreTx = num(14 + BW - 12); this.bScoreTx = num(W - 14 - 12);
-        const mg = this.add.graphics().setDepth(10); mg.fillStyle(0x0d0f16, 0.9); mg.fillRoundedRect(W / 2 - 58, 78, 116, 24, 12); mg.lineStyle(2, 0x3a4468, 1); mg.strokeRoundedRect(W / 2 - 58, 78, 116, 24, 12);
-        this.serText = this.add.text(W / 2, 90, '', { fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '13px', color: '#ffe38a', letterSpacing: 1 }).setOrigin(0.5).setDepth(11);
+        const mg = this.add.graphics().setDepth(10); mg.fillStyle(0x0d0f16, 0.9); mg.fillRoundedRect(W / 2 - 58, 90, 116, 24, 12); mg.lineStyle(2, 0x3a4468, 1); mg.strokeRoundedRect(W / 2 - 58, 90, 116, 24, 12);
+        this.serText = this.add.text(W / 2, 102, '', { fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '13px', color: '#ffe38a', letterSpacing: 1 }).setOrigin(0.5).setDepth(11);
         this.refreshScore();
       }
       refreshScore() {
@@ -3855,7 +3863,7 @@
           if (bl.owner === this.player && tg === this.bot && bl.fid) this.mp.send({ t: 'hit', seq: bl.fid, n: 1 });   // the server checks it (did I fire it, in range, in time?) and sends back the new health
           this.boom(bl); bl.destroy(); this.impact(tg.x, tg.y - 6, 0xff5577); return;
         }
-        this.boom(bl); bl.destroy(); tg.hp = Math.max(0, tg.hp - bl.dmg); if (tg === this.player) { if (!AUD.sfx(gl() === 'F' ? 'damageF' : 'damageM', null, 'p', undefined, S.damageVol)) AUD.sfx('damage', () => beep(120, 0.08, 'triangle', 0.08), 'p', undefined, S.damageVol); } else beep(120, 0.08, 'triangle', 0.08);
+        this.boom(bl); bl.destroy(); tg.hp = Math.max(0, tg.hp - bl.dmg * (tg === this.player && !this.mp ? 1 - armorOf(S.look) / 100 : 1)); if (tg === this.player) { if (!AUD.sfx(gl() === 'F' ? 'damageF' : 'damageM', null, 'p', undefined, S.damageVol)) AUD.sfx('damage', () => beep(120, 0.08, 'triangle', 0.08), 'p', undefined, S.damageVol); } else beep(120, 0.08, 'triangle', 0.08);
         this.impact(tg.x, tg.y - 6, 0xff5577); tg.hurtUntil = this.time.now + 260;
         tg.rig.tint(true); this.time.delayedCall(80, () => tg.rig && tg.rig.tint(false));
         if (tg === this.player) this.cameras.main.shake(90, 0.004);
