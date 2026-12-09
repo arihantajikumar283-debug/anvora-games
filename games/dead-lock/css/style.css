@@ -25,9 +25,10 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr { position: absolute; top: 2%; right: 2%; display: flex; gap: 8px; }
 .icon { width: 46px; height: 46px; font-size: 20px; color: #fff; background: rgba(16,16,40,.85); border: 2px solid #27e8ff;
-  border-radius: 12px; cursor: pointer; }
-#btnExit { display: none; border-color: #ff8a1f; font-size: 14px; letter-spacing: -2px; }
-.touch.ingame #btnExit { display: block; }   /* pause button: touch devices only; on a PC the Esc key opens the pause menu, and there is no Back button during a match */
+  border-radius: 12px; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; line-height: 0; }
+.icon svg { width: 58%; height: 58%; display: block; pointer-events: none; }   /* drawn icons: identical on every phone (the old text symbols depended on the device font) */
+#btnExit { display: none; border-color: #ff8a1f; }
+.touch.ingame #btnExit { display: flex; }   /* pause button: touch devices only; on a PC the Esc key opens the pause menu, and there is no Back button during a match */
 
 .btn { font: inherit; font-size: clamp(14px, 3.2vmin, 22px); color: #fff; letter-spacing: 1px; padding: 12px 20px; min-height: 48px;
   background: linear-gradient(#2f86ff, #1a4fd1); border: 3px solid #27e8ff; border-radius: 12px; cursor: pointer;
@@ -265,3 +266,7 @@ label.vol { display: block; margin-top: 10px; text-align: left; }
 @keyframes inMark { from { opacity: 0; transform: scale(.55) rotate(-40deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
 @keyframes inRing { 0% { opacity: .8; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.9); } }
 @keyframes inText { from { opacity: 0; transform: translateX(-22px); } to { opacity: 1; transform: translateX(0); } }
+
+#cuArmor { font-size: 12px; line-height: 1.35; margin: 4px 0; color: #ffe38a; text-align: center; } #cuArmor .sm2 { font-size: 10px; color: #9fb0d8; }
+
+.touch.ingame.mplive #btnExit { display: none; }   /* online match: no pause button (a match can't be paused) */
