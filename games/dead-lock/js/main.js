@@ -3565,10 +3565,6 @@
         if (Array.isArray(m.health)) { this.player.hp = m.health[slot]; this.bot.hp = m.health[1 - slot]; }
         const draw = m.winner === null || m.winner === undefined, won = m.winner === slot;
         this.mpHalt(); SER.p = sc[slot] | 0; SER.b = sc[1 - slot] | 0; this.refreshScore();
-        if (!this.mpGone && !this.mpPeerUntil && this.mySlot !== undefined) {   // a round that was really played to its end pays XP (never for a disconnect / abandoned match)
-          const xr = XPS.reward('o' + this.mp.sid + 'r' + (m.round | 0), [['Match completed', XP_O.done], ['Participation', XP_O.part]].concat(won ? [['Victory bonus', XP_O.win]] : []));
-          if (xr) this.time.delayedCall(700, () => XPS.summary(xr));
-        }
         AUD.sfx(draw ? 'defeat' : won ? 'victory' : 'defeat');
         if (!draw) {
           const tg = won ? this.bot : this.player; tg.hp = 0; tg.alive = false; tg.setAcceleration(0, 0);
@@ -3576,6 +3572,11 @@
           this.impact(tg.x, tg.y - 6, 0xff5577); this.cameras.main.shake(180, 0.006); (won ? this.player : this.bot).pose = 'win';
         }
         const decided = sc[0] >= 2 || sc[1] >= 2 || (m.round | 0) >= 5;
+        if (decided && !this.mpGone && !this.mpPeerUntil && this.mySlot !== undefined) {   // the whole series is decided: pay XP once (never per round, never for a disconnect / abandoned match)
+          const sw = (sc[slot] | 0) > (sc[1 - slot] | 0);
+          const xr = XPS.reward('o' + this.mp.sid, [['Match completed', XP_O.done], ['Participation', XP_O.part]].concat(sw ? [['Victory bonus', XP_O.win]] : []));
+          if (xr) this.time.delayedCall(700, () => XPS.summary(xr));
+        }
         this.time.delayedCall(900, () => {
           if (this.mpOver) return;
           if (decided) { this.mpSeriesShown = true; this.mpEndScreen(); }
@@ -3893,10 +3894,13 @@
           const wasRk = rocketUnlocked(); S.rocketMaps[this.mapId] = true;
           if (rocketUnlocked() && !wasRk) this.time.delayedCall(1800, () => XPS.banner('ROCKET LAUNCHER UNLOCKED', 'Special reward: 4 IMPOSSIBLE wins on 4 different maps. Pick it in weapon selection (Play vs Robot).')); else if (!wasRk) toast('ACHIEVEMENT: IMPOSSIBLE cleared on ' + MAPS[this.mapId].name + ' (' + rocketDone() + '/' + ROCKET_NEED + ' maps for the Rocket Launcher)');
         }
-        const xr = XPS.reward('r' + SER.sid + 'm' + SER.match, [['Match completed', XP_R.done]].concat(playerWon ? [['Victory bonus', XP_R.win]].concat(XP_R.tier[S.difficulty] ? [[(DIFFS[S.difficulty] ? DIFFS[S.difficulty].name : String(S.difficulty).toUpperCase()) + ' difficulty', XP_R.tier[S.difficulty]]] : []) : []));
         save(); (playerWon ? this.player : this.bot).pose = 'win';
-        if (xr) this.time.delayedCall(700, () => XPS.summary(xr));
         const done = SER.p >= 2 || SER.b >= 2;                    // first to 2 wins ends the series immediately
+        if (done) {                                               // XP is paid ONCE, for the whole series, and only now (never per round); the id makes a repeated trigger pay nothing
+          const sw = SER.p > SER.b;
+          const xr = XPS.reward('r' + SER.sid, [['Match completed', XP_R.done]].concat(sw ? [['Victory bonus', XP_R.win]].concat(XP_R.tier[S.difficulty] ? [[(DIFFS[S.difficulty] ? DIFFS[S.difficulty].name : String(S.difficulty).toUpperCase()) + ' difficulty', XP_R.tier[S.difficulty]]] : []) : []));
+          if (xr) this.time.delayedCall(700, () => XPS.summary(xr));
+        }
         this.time.delayedCall(900, () => { if (done) this.showSeriesEnd(); else this.showTransition(playerWon); });
       }
       panel(title, titleColor, sub) {
