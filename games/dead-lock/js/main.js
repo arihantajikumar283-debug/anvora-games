@@ -208,6 +208,7 @@
       if (got.length) save();
       return { parts, total, xp0, xp1: S.xp, l0, l1, got };
     },
+    hide() { const e = document.getElementById('xpsum'); if (e) e.remove(); },   // only the panel disappears; XP, level and saved progress are untouched
     banner(title, sub) {                                    // big special notification (Rocket Launcher unlock); never blocks input
       const ui = document.getElementById('ui'); if (!ui) return; const old = document.getElementById('rkban'); if (old) old.remove();
       if (!document.getElementById('rkbancss')) { const st = document.createElement('style'); st.id = 'rkbancss';
@@ -3414,7 +3415,7 @@
     class ArenaScene extends Phaser.Scene {
       constructor() { super('Arena'); }
       create() {
-        document.body.classList.add('ingame'); document.body.classList.toggle('mplive', !!BR.mpLive); BR.over = false; T.aimAng = null;      // (touch) each match starts with the default aim until the aim stick is used
+        XPS.hide(); document.body.classList.add('ingame'); document.body.classList.toggle('mplive', !!BR.mpLive); BR.over = false; T.aimAng = null;      // (touch) each match starts with the default aim until the aim stick is used
         if (!SER.active) serReset();                  // a fresh series starts whenever Play vs Robot / PLAY AGAIN begins one
         this.input.mouse.disableContextMenu(); M.down = false; M.latch = false;
         // Phaser rebuilds the physics world on every scene restart (match 2/3, PLAY AGAIN, back from lobby) using the canvas
@@ -3625,7 +3626,7 @@
         this.mpTimer = this.add.text(W / 2, 298, '', f('16px', '#bcd7ff')).setOrigin(0.5).setDepth(31);
         plRelease();
         const canRe = st === 'open' || st === 'them';
-        if (canRe) { this.button(W / 2 - 115, 350, 'REMATCH', 'blue', () => { this.mpReState = 'me'; this.mp.send({ t: 'rematch', accept: true }); this.mpEndScreen(); }); this.button(W / 2 + 115, 350, 'MENU', 'dark', () => BR.go('Lobby')); }
+        if (canRe) { this.button(W / 2 - 115, 350, 'REMATCH', 'blue', () => { XPS.hide(); this.mpReState = 'me'; this.mp.send({ t: 'rematch', accept: true }); this.mpEndScreen(); }); this.button(W / 2 + 115, 350, 'MENU', 'dark', () => BR.go('Lobby')); }
         else this.button(W / 2, 350, 'MENU', 'dark', () => BR.go('Lobby'));
         this.mpEndObjs = this.children.list.filter((o) => !before.has(o));
       }
@@ -4186,6 +4187,7 @@
     });
     BR.game = game; BR.audio = AUD; window.BULLETRIFT = BR; BR.matchmaking = Matchmaking; BR.weaponSelect = WeaponSelect;
     BR.go = (name) => {
+      XPS.hide();                                  // PLAY AGAIN / MENU: the Match Reward panel goes away at once
       paused = false; AUD.paused = false; AUD.run(false); $('pause').hidden = true; WeaponSelect.close(); BR.selecting = false;
       if (name === 'Lobby') { SER.active = false; plRelease(); if (BR.mpLive) { try { BR.mpLive.close(true); } catch (e) { /* ignore */ } BR.mpLive = null; BR.mpMap = null; BR.mpOpponent = null; } }   // leaving to the menu abandons any unfinished series
       ['Lobby', 'Arena'].forEach((k) => game.scene.stop(k));
