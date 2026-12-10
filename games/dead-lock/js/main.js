@@ -18,10 +18,20 @@
     rifle:   { name: 'Assault Rifle', desc: 'Rapid fire for sustained medium-range fights.',   pref: 280, dmg: 7,  interval: 110,  speed: 850,  range: 650,  spread: 0.07, pellets: 1, mag: 30, reload: 1500 },
     shotgun: { name: 'Shotgun',       desc: 'Devastating up close, weak at long range.',       pref: 150, dmg: 7,  interval: 850,  speed: 800,  range: 340,  spread: 0.2,  pellets: 6, mag: 6,  reload: 1800 },
     sniper:  { name: 'Sniper Rifle',  desc: 'Accurate, powerful shots. Slow to fire.',         pref: 520, dmg: 45, interval: 1150, speed: 1100, range: 1400, spread: 0,    pellets: 1, mag: 4,  reload: 2000 },
+    // Three newer weapons (Player vs Robot; online only once the match service lists them, see MP_NEW_WEAPONS). DPS: laser 45, flame 50 (but only ~170px), viper 62 (short/medium range).
+    laser:   { name: 'Laser Gun',     desc: 'Fast energy bolts. Accurate and steady.',          pref: 330, dmg: 10, interval: 220,  speed: 1500, range: 900,  spread: 0.01, pellets: 1, mag: 16, reload: 1600 },
+    flame:   { name: 'Flame Gun',     desc: 'Short-range fire stream. Hold to burn.',           pref: 95,  dmg: 3,  interval: 60,   speed: 480,  range: 170,  spread: 0.14, pellets: 1, mag: 80, reload: 2400 },
+    viper:   { name: 'Viper SMG',     desc: 'Very fast, light bullets. Close to medium.',       pref: 200, dmg: 4,  interval: 65,   speed: 800,  range: 420,  spread: 0.1,  pellets: 1, mag: 40, reload: 1700 },
     // Used by the IMPOSSIBLE robot; the player unlocks it by beating IMPOSSIBLE on every map (see rocketUnlocked). Not in KEYS (UKEYS lists it for the menus). One hit = 50 damage = half of the 100 health.
     rocket:  { name: 'Rocket Launcher', desc: 'Unlockable. One hit takes half health.',    pref: 430, dmg: 50, interval: 1700, speed: 560,  range: 1300, spread: 0,    pellets: 1, mag: 4,  reload: 2400 }
   };
   const KEYS = Object.keys(WEAPONS).filter((k) => k !== 'rocket');
+  const NEW_WEAPONS = ['laser', 'flame', 'viper'];
+  const BOT_KEYS = KEYS.filter((k) => !NEW_WEAPONS.includes(k));                     // the robot keeps choosing from the original four, exactly as before
+  // Online: the Cloudflare match service validates every shot against ITS weapon table. It only knows the original four until shared/gamedata.js on the Worker lists the new ones.
+  // Set this to true ONLY after that backend update is deployed (otherwise online hits from the new weapons would be rejected).
+  const MP_NEW_WEAPONS = false;
+  const mpWeaponOk = (k) => !!WEAPONS[k] && k !== 'rocket' && (MP_NEW_WEAPONS || !NEW_WEAPONS.includes(k));
   const UKEYS = [...KEYS, 'rocket'];                 // weapons shown in the menus (the rocket launcher is locked until earned)
   // ---- Robot difficulty (Play vs Robot only). 'normal' is exactly the robot as it always was. Every level keeps the same rules: same health, same ammo and
   // reload, same jump, and it can never shoot faster than the weapon's own interval (canFire); its top walking speed stays far below the player's 260.
@@ -287,7 +297,7 @@
       o.connect(g); g.connect(ac.destination); o.start(); o.stop(t + d);
     } catch (e) { /* ignore */ }
   }
-  const SFX = { pistol: [520, 0.08, 'square'], rifle: [420, 0.06, 'sawtooth'], shotgun: [170, 0.16, 'sawtooth'], sniper: [260, 0.22, 'square'], rocket: [110, 0.3, 'sawtooth'] };
+  const SFX = { pistol: [520, 0.08, 'square'], rifle: [420, 0.06, 'sawtooth'], shotgun: [170, 0.16, 'sawtooth'], sniper: [260, 0.22, 'square'], rocket: [110, 0.3, 'sawtooth'], laser: [900, 0.07, 'sine'], flame: [140, 0.05, 'sawtooth'], viper: [480, 0.04, 'square'] };
 
   // =====================  MANUAL AUDIO SYSTEM  =====================
   // Put your own .ogg files in  assets/audio/  (next to index.html) using EXACTLY these names. Nothing is downloaded or generated.
@@ -298,16 +308,17 @@
   const AUDIO_FILES = {
     lobby: 'lobby_music.ogg', victory: 'victory_sting.ogg', defeat: 'defeat_sting.ogg', reload: 'reload.ogg', click: 'button_click.ogg',
     pistol: 'pistol.ogg', rifle: 'assault_rifle.ogg', shotgun: 'shotgun.ogg', sniper: 'sniper.ogg', rocket: 'rocket_launch.ogg', rocketHit: 'rocket_hit.ogg', damageF: 'damage_female.ogg', damageM: 'damage_male.ogg',
-    bell: 'match_bell.ogg', countdown: 'countdown.ogg', run: 'running.ogg'          // optional new files: match-start bell, countdown ticks, looping run sound
+    bell: 'match_bell.ogg', countdown: 'countdown.ogg', run: 'running.ogg',
+    laser: 'laser_gun.ogg', flame: 'flame_gun.ogg', viper: 'viper_smg.ogg'          // the three newer weapons (a missing file is skipped: laser / viper fall back to the built-in beep, the flame stays silent)          // optional new files: match-start bell, countdown ticks, looping run sound
   };
   const AUDIO_VOL = { music: 0.5, sfx: 0.8 };                       // 0..1, independent. Change here, or at runtime: BULLETRIFT.audio.setVolume('music', 0.3)
-  const AUDIO_GAP = { shoot: 20, pistol: 60, rifle: 45, shotgun: 300, sniper: 300, rocket: 600, rocketHit: 150, reload: 250, jump: 120, landing: 150, damage: 250, damageF: 250, damageM: 250, click: 50, victory: 1500, defeat: 1500, bell: 1500, countdown: 600 };   // minimum ms between repeats (stops duplicate triggers)
+  const AUDIO_GAP = { shoot: 20, pistol: 60, rifle: 45, shotgun: 300, sniper: 300, rocket: 600, laser: 60, viper: 35, rocketHit: 150, reload: 250, jump: 120, landing: 150, damage: 250, damageF: 250, damageM: 250, click: 50, victory: 1500, defeat: 1500, bell: 1500, countdown: 600 };   // minimum ms between repeats (stops duplicate triggers)
   // Loudness of each effect relative to the effects volume above, so firing and voices never swamp the music (music 0.5 vs. effects 0.8 x gain).
-  const AUDIO_GAIN = { shoot: 0.55, pistol: 0.5, rifle: 0.4, shotgun: 0.6, sniper: 0.55, rocket: 0.8, rocketHit: 0.9, damage: 0.6, damageF: 0.6, damageM: 0.6, reload: 0.7, jump: 0.6, landing: 0.5, click: 0.6, victory: 0.9, defeat: 0.9, bell: 0.9, countdown: 0.8, run: 0.45 };
+  const AUDIO_GAIN = { shoot: 0.55, pistol: 0.5, rifle: 0.4, shotgun: 0.6, sniper: 0.55, rocket: 0.8, laser: 0.5, viper: 0.4, flame: 0.55, rocketHit: 0.9, damage: 0.6, damageF: 0.6, damageM: 0.6, reload: 0.7, jump: 0.6, landing: 0.5, click: 0.6, victory: 0.9, defeat: 0.9, bell: 0.9, countdown: 0.8, run: 0.45 };
   // Shotgun: one firing event plays shotgun.ogg twice (a two-blast arcade sequence) without touching ammo, timing or damage. Set double:false if your file already has both blasts in it.
   // Pistol + assault rifle only: every shot plays ONCE and is cut off after `max` ms (with a short fade), so a long file / long echo tail can never keep
   // playing after the shot, pile up while the fire button is held, or sound like a loop. Shorter files are untouched. 0 = no cut. Shotgun and sniper are not affected.
-  const AUDIO_SHOT = { pistol: { max: 450, fade: 70 }, rifle: { max: 260, fade: 60 } };
+  const AUDIO_SHOT = { pistol: { max: 450, fade: 70 }, rifle: { max: 260, fade: 60 }, laser: { max: 450, fade: 70 }, viper: { max: 200, fade: 50 } };
   // Firing-sound loudness (final element volume, 0..1): your own shots at 100%, the robot's / an opponent's shots at 50%. Applies to pistol, assault rifle, shotgun, sniper.
   const AUDIO_FIRE_VOL = { player: 1, enemy: 0.5 };
   const AUDIO_SHOTGUN = { double: true, delay: 150, vol2: 0.85 };
@@ -324,7 +335,7 @@
         a.src = url(k); return a;
       } catch (e) { A.missing[k] = true; return null; }
     };
-    Object.keys(AUDIO_FILES).forEach((k) => { if (MUSIC[k]) A.music[k] = mk(k, true); else { const first = mk(k, false); A.pool[k] = [first]; if (k === 'run' && first) first.loop = true; else if (first) first.addEventListener('loadeddata', () => { while (A.pool[k].length < POOL) A.pool[k].push(mk(k, false, true)); }, { once: true }); } });   // spare copies are made (and preloaded) only after the file proves to exist   // one probe element per effect: a missing file costs one failed request, not three
+    Object.keys(AUDIO_FILES).forEach((k) => { if (MUSIC[k]) A.music[k] = mk(k, true); else { const first = mk(k, false); A.pool[k] = [first]; if ((k === 'run' || k === 'flame') && first) first.loop = true; else if (first) first.addEventListener('loadeddata', () => { while (A.pool[k].length < POOL) A.pool[k].push(mk(k, false, true)); }, { once: true }); } });   // spare copies are made (and preloaded) only after the file proves to exist   // one probe element per effect: a missing file costs one failed request, not three
     const on = () => S.sound !== false;
     const mvol = () => Math.max(0, Math.min(1, A.vol.music)), svol = () => Math.max(0, Math.min(1, A.vol.sfx));
     A.setVolume = (kind, v) => { A.vol[kind] = Math.max(0, Math.min(1, +v || 0)); if (A.cur && A.music[A.cur]) A.music[A.cur].volume = mvol(); };
@@ -357,8 +368,17 @@
       if (want) { if (a.paused && !a._cdDone && on() && !A.paused && !document.hidden) { a._cdDone = true; a.loop = false; try { a.currentTime = 0; } catch (e) { /* ignore */ } a.volume = Math.min(1, svol() * AUDIO_GAIN.countdown); try { const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } } }
       else { a._cdDone = false; if (!a.paused) { try { a.pause(); a.currentTime = 0; } catch (e) { /* ignore */ } } }
     };
-    A.setPaused = (p) => { A.paused = !!p; if (A.paused) { stopMusic(); A.cancelLater(); A.stopShots(); A.run(false); A.cd(false); } else startCur(); };
-    A.refresh = () => { if (!on()) { stopMusic(); A.run(false); A.cd(false); } else startCur(); };       // sound ON/OFF toggled, tab shown again, fullscreen changed ...
+    // Flame gun: ONE continuous loop per shooter ('p' = me, 'b' = the robot / opponent) that plays only while that shooter keeps firing; A.flame(key, false) stops it at once.
+    A.flameEl = {};
+    A.flame = (key, want, vol) => {
+      if (A.missing.flame || !A.pool.flame || !A.pool.flame[0]) return;
+      let a = A.flameEl[key]; if (!a) { a = key === 'p' ? A.pool.flame[0] : mk('flame', false, true); if (!a) return; a.loop = true; A.flameEl[key] = a; }
+      if (want && on() && !A.paused && !document.hidden) { if (vol !== undefined) a.volume = Math.min(1, vol * AUDIO_GAIN.flame); if (a.paused) { a.loop = true; try { const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } } }
+      else if (!a.paused) { try { a.pause(); a.currentTime = 0; } catch (e) { /* ignore */ } }
+    };
+    A.flameOff = () => Object.keys(A.flameEl).forEach((k) => A.flame(k, false));
+    A.setPaused = (p) => { A.paused = !!p; if (A.paused) { stopMusic(); A.cancelLater(); A.stopShots(); A.flameOff(); A.run(false); A.cd(false); } else startCur(); };
+    A.refresh = () => { if (!on()) { stopMusic(); A.flameOff(); A.run(false); A.cd(false); } else startCur(); };       // sound ON/OFF toggled, tab shown again, fullscreen changed ...
     // sfx(name, fallback, key): plays the file if it exists, otherwise runs fallback (old beep) if given. Returns true if the file played.
     A.sfx = (name, fallback, key, vmul, absVol) => {
       if (!on()) return false;
@@ -405,10 +425,10 @@
     ['canplay', 'loadeddata'].forEach((ev) => { const m = A.music.lobby; if (m) m.addEventListener(ev, () => { if (A.gestured && A.want === 'lobby' && m.paused) startCur(); }); });
     A.debug = () => { const m = A.music.lobby; return { want: A.want, cur: A.cur, gestured: !!A.gestured, soundOn: on(), volume: mvol(), paused: A.paused, hidden: document.hidden, introActive: !!window.__dlIntroActive, lastPlayError: A.lastErr || null, lobby: m ? { missing: !!A.missing.lobby, src: m.currentSrc || m.src, readyState: m.readyState, networkState: m.networkState, paused: m.paused, loop: m.loop, volume: m.volume, error: m.error && m.error.code, currentTime: +m.currentTime.toFixed(2) } : null }; };   // BULLETRIFT.audio.debug() in the console
     window.addEventListener('dl-intro-end', () => A.refresh());          // intro finished and its music faded out: now the lobby music may start
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { stopMusic(); A.run(false); } else A.refresh(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { stopMusic(); A.flameOff(); A.run(false); } else A.refresh(); });
     document.addEventListener('fullscreenchange', () => A.refresh());
     document.addEventListener('webkitfullscreenchange', () => A.refresh());
-    window.addEventListener('pagehide', () => { stopMusic(); A.run(false); });
+    window.addEventListener('pagehide', () => { stopMusic(); A.flameOff(); A.run(false); });
     // menu click sound for every button / card (the three older call sites use AUD.sfx('click', beep) and are swallowed by the repeat guard)
     document.addEventListener('click', (e) => { const t = e.target && e.target.closest ? e.target.closest('button, .btn, .wcard, .mcard') : null; if (t && !t.disabled) A.sfx('click', null, 'ui', undefined, S.uiVol); }, true);   // UI volume slider
     return A;
@@ -1171,7 +1191,10 @@
     rifle:   { o: [20, 9],   h: [18, 16], s: [38, 10], m: [60, 9],   kick: 2,   fs: 17, gs: 0.48 },
     shotgun: { o: [20, 8],   h: [20, 16], s: [41, 12], m: [61, 8],   kick: 4,   fs: 21, gs: 0.46 },
     sniper:  { o: [22, 8.7], h: [19, 16], s: [36, 10], m: [63, 8.7], kick: 4.5, fs: 21, gs: 0.5 },
-    rocket:  { o: [14, 8.5], h: [19, 16], s: [36, 10], m: [62, 8.5], kick: 6,   fs: 24, gs: 0.5 }
+    rocket:  { o: [14, 8.5], h: [19, 16], s: [36, 10], m: [62, 8.5], kick: 6,   fs: 24, gs: 0.5 },
+    laser:   { o: [18, 9],   h: [17, 16], s: [38, 10], m: [58, 8.9], kick: 1.8, fs: 16, gs: 0.5 },
+    flame:   { o: [20, 9],   h: [22, 16], s: [38, 10], m: [60, 8.9], kick: 0.8, fs: 12, gs: 0.48 },
+    viper:   { o: [14, 9],   h: [16, 16], s: [30, 10], m: [52, 8.5], kick: 1.4, fs: 13, gs: 0.56 }
   };
   function drawWeapon(g, t, k) {
     // Simple arcade guns: flat colour blocks, one darker lower band (flat pen), thin outline, one accent colour. Same 64x20 canvas and grip/muzzle positions as before.
@@ -1198,6 +1221,29 @@
       rrs(28, 10.2, 27, 2.8, 1.2, md); rr(54, 9.8, 3, 3.6, 1, dk);         // magazine tube + cap
       rrs(35.5, 8.6, 12.5, 6.4, 2.5, wood);                                // pump
       rr(58.5, 4.6, 2.4, 2.2, 0.6, 0xffe38a);                              // bead sight
+    } else if (t === 'laser') {                                            // sleek white energy rifle: glowing cyan cell, ringed barrel, round emitter
+      const cy = 0x27e8ff;
+      rrs(0.8, 6.8, 13, 8.6, 3.4, lt); rr(0, 7.8, 2.4, 6.6, 1, dk);        // stock
+      rrs(16, 12.2, 4.3, 7.6, 1.6, dk); guard(18.5, 12.2, 3, 3.2);         // grip
+      rrs(12.5, 4.8, 26, 9, 3.4, hi); ln(15, 6.2, 36, 6.2, 0xffffff, 1);   // body + highlight
+      rrs(18, 7.2, 14.5, 3.8, 1.6, 0x0e3a4a); ln(19.5, 9.1, 31, 9.1, cy, 1.8);   // energy cell
+      rrs(38, 6, 12.5, 5.6, 2.4, md); rr(41.2, 5.2, 1.6, 7.2, 0.6, cy); rr(45.4, 5.2, 1.6, 7.2, 0.6, cy);   // barrel + glowing rings
+      rrs(50, 5.2, 7.8, 7.4, 3, dk); dot(56, 8.9, 1.9, 0x9ff7ff);          // emitter
+      rr(15, 3.2, 5, 2, 0.6, dk);                                          // sight
+    } else if (t === 'flame') {                                            // flamethrower: red fuel tank, hose, steel pipe, orange nozzle with a pilot light
+      rrs(0.8, 3.4, 16, 11.4, 5, 0xc2392b); ln(5.2, 3.8, 5.2, 14.4, 0x7a1f18, 1); ln(11.2, 3.8, 11.2, 14.4, 0x7a1f18, 1); rr(14.6, 6.4, 3, 5, 1, dk);   // tank
+      rrs(17, 6.4, 18, 7.2, 2.4, md); ln(19, 7.6, 33, 7.6, hi, 1);         // body
+      rrs(21, 12.2, 4.3, 7.4, 1.6, dk); guard(22.5, 12.2, 3, 3.2);         // grip
+      ln(14, 11, 21, 12.6, dk, 1.4);                                       // hose
+      rrs(34.5, 7.2, 18, 3.8, 1.6, lt); ln(36, 8.1, 51, 8.1, hi, 0.9);     // pipe
+      rrs(51, 5.2, 8, 7.6, 2.4, acc); rr(57.4, 6.4, 2.2, 5, 1, 0xffd23b); dot(59.2, 8.9, 1.3, 0xffee55);   // nozzle + pilot flame
+    } else if (t === 'viper') {                                            // compact SMG: short shrouded barrel, long curved magazine, green accent
+      rrs(10, 5.4, 28, 8, 2.4, dk); ln(12, 6.7, 36, 6.7, lt, 1); ln(13, 12, 36, 12, 0x7dff9b, 1.1);   // body + stripe
+      rrs(14.5, 12.2, 4.3, 7.4, 1.6, dk); guard(18.2, 12.2, 3.2, 3.2);     // grip
+      rrs(24, 12.4, 5, 5.6, 1.2, md); rrs(26, 16.4, 4.6, 3.2, 1, md);       // curved magazine
+      ln(10, 7, 3, 7, lt, 1.2); ln(3, 7, 3, 13, lt, 1.2);                  // folding wire stock
+      rrs(37, 5.8, 12, 6, 1.8, md); [39.5, 42.5, 45.5].forEach((x) => ln(x, 6.6, x, 10.8, dk, 0.9)); rr(48.6, 7, 3.6, 3.6, 1, dk);   // shroud + vents + muzzle
+      rr(30, 3.6, 5, 2, 0.6, dk);                                          // sight
     } else if (t === 'rocket') {                                           // RPG-style launcher: flared rear, wood-wrapped tube, black body with sights, two grips, pear-shaped warhead
       const blk = 0x2a2d33, bw = 0xa4592a, bwl = 0xc47a42, gr = 0x6b7a3c;
       rrs(0.4, 2.2, 3.4, 12.6, 1.4, blk); rrs(3, 4.6, 6, 8, 2, blk);        // flared rear bell + taper
@@ -3354,6 +3400,8 @@
           tex('a' + id, 20, 11, 4, () => drawArm(g, 4, kind, pal));
         });
         [...KEYS, 'rocket'].forEach((k) => tex('w_' + k, 64, 20, 4, () => drawWeapon(g, k, 4)));
+        tex('laserproj', 24, 8, 2, () => { g.fillStyle(0x27e8ff, 0.35); g.fillRect(0, 5, 30, 6); g.fillStyle(0x7ff3ff, 0.8); g.fillRect(16, 4, 24, 8); g.fillStyle(0xd9fdff, 1); g.fillEllipse(40, 8, 16, 10); g.fillStyle(0xffffff, 1); g.fillEllipse(42, 8, 8, 5); });
+        tex('flameproj', 12, 12, 2, () => { g.fillStyle(0xff4a1f, 0.55); g.fillCircle(12, 12, 11); g.fillStyle(0xff8a1f, 0.85); g.fillCircle(12, 12, 8); g.fillStyle(0xffd23b, 1); g.fillCircle(13, 12, 5); g.fillStyle(0xfff3a0, 1); g.fillCircle(14, 12, 2.5); });
         const star = (cx, cy, R, r, n) => { const pts = []; for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n, rad = i % 2 ? r : R; pts.push({ x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad }); } g.fillPoints(pts, true); };
         tex('flash', 64, 64, 1, () => { g.fillStyle(0xff8a1f, 0.9); star(32, 32, 30, 11, 8); g.fillStyle(0xfff3a0, 1); star(32, 32, 20, 7, 8); g.fillStyle(0xffffff, 1); g.fillCircle(32, 32, 7); });
         tex('cone', 64, 32, 1, () => {
@@ -3443,7 +3491,7 @@
         this.stepFn = () => { this.stepGuard(this.player); if (!this.mp) this.stepGuard(this.bot); this.sweepBullets(); };
         this.physics.world.on('worldstep', this.stepFn);
         this.events.once('shutdown', () => { if (this.physics.world) this.physics.world.off('worldstep', this.stepFn); });
-        this.botWeapon = S.difficulty === 'impossible' ? 'rocket' : Phaser.Utils.Array.GetRandom(KEYS);       // the robot keeps its existing random weapon (IMPOSSIBLE: the rocket launcher)
+        this.botWeapon = S.difficulty === 'impossible' ? 'rocket' : Phaser.Utils.Array.GetRandom(BOT_KEYS);       // the robot keeps its existing random weapon (IMPOSSIBLE: the rocket launcher)
         this.spawn(this.player, this.px, 'pistol'); this.spawn(this.bot, this.bx, 'pistol');   // neutral placeholders (the robot's weapon is not shown before you choose); both are re-spawned when the match begins
         this.botDir = 0; this.climb = null; this.platSince = 0; this.botNextMove = 0; this.pHist = []; this.botNextShot = this.time.now + diff().first;
         this.events.once('shutdown', () => { resetInput(this); WeaponSelect.close(); BR.selecting = false; AUD.run(false); });
@@ -3461,7 +3509,7 @@
         if (this.state !== 'select') return;                       // never starts twice
         BR.selecting = false;
         if (this.mp) this.botWeapon = WEAPONS[this.mp.oppWeapon] ? this.mp.oppWeapon : 'pistol';
-        else if (S.difficulty === 'impossible') this.botWeapon = 'rocket'; else if (this.botWeapon === 'rocket') this.botWeapon = Phaser.Utils.Array.GetRandom(KEYS);   // (difficulty can change between series)
+        else if (S.difficulty === 'impossible') this.botWeapon = 'rocket'; else if (this.botWeapon === 'rocket') this.botWeapon = Phaser.Utils.Array.GetRandom(BOT_KEYS);   // (difficulty can change between series)
         this.spawn(this.player, this.px, WEAPONS[k] && !isLocked(k) ? k : 'pistol'); this.spawn(this.bot, this.bx, this.botWeapon);   // fresh health, ammo and spawn protection for both
         this.botDir = 0; this.climb = null; this.platSince = 0; this.botNextMove = 0; this.pHist = []; this.botNextShot = this.time.now + diff().first;
         this.state = 'fight'; resetInput(this); AUD.musicSet('match'); AUD.sfx('bell', null, 'match');   // match-start bell, once, at the moment the fight really begins
@@ -3513,13 +3561,13 @@
           this.mpPhaseSeen = true; SER.match = m.round || 1; SER.p = (m.scores || [0, 0])[slot] | 0; SER.b = (m.scores || [0, 0])[1 - slot] | 0; this.refreshScore();
           const left = (+m.ms || 15000) - (performance.now() - (m._at || performance.now()));
           BR.selecting = true; plRelease();
-          WeaponSelect.open({ mode: 'multiplayer', title: 'CHOOSE YOUR WEAPON', subtitle: 'MULTIPLAYER 1V1   -   MATCH ' + SER.match, seconds: Math.max(2, left / 1000 - 0.4), exclude: ['rocket'],
+          WeaponSelect.open({ mode: 'multiplayer', title: 'CHOOSE YOUR WEAPON', subtitle: 'MULTIPLAYER 1V1   -   MATCH ' + SER.match, seconds: Math.max(2, left / 1000 - 0.4), exclude: ['rocket'].concat(MP_NEW_WEAPONS ? [] : NEW_WEAPONS),
             onDone: (k, how) => this.mpPick(k, how), onBack: () => BR.go('Lobby') });
         } else if (m.phase === 'countdown') {
           WeaponSelect.close(); BR.selecting = false; if (this.waitTxt) { this.waitTxt.destroy(); this.waitTxt = null; }
           if (this.state !== 'select') return;
           const w = Array.isArray(m.weapons) ? m.weapons : [];
-          const mine = WEAPONS[w[slot]] && w[slot] !== 'rocket' ? w[slot] : 'pistol', theirs = WEAPONS[w[1 - slot]] ? w[1 - slot] : 'pistol';
+          const mine = mpWeaponOk(w[slot]) ? w[slot] : 'pistol', theirs = WEAPONS[w[1 - slot]] ? w[1 - slot] : 'pistol';
           this.spawn(this.player, this.px, mine); this.spawn(this.bot, this.bx, theirs); this.botWeapon = theirs;
           const end = performance.now() + (+m.ms || 3000) - (performance.now() - (m._at || performance.now()));
           this.mpCd = end;
@@ -3534,7 +3582,7 @@
       }
       mpPick(k, how) {
         if (this.state !== 'select') return;
-        this.mpMine = WEAPONS[k] && k !== 'rocket' && !isLocked(k) ? k : 'pistol'; this.mp.send({ t: 'weapon', k: this.mpMine, how: how === 'timeout' ? 'timeout' : 'confirm' });
+        this.mpMine = mpWeaponOk(k) && !isLocked(k) ? k : 'pistol'; this.mp.send({ t: 'weapon', k: this.mpMine, how: how === 'timeout' ? 'timeout' : 'confirm' });
         this.waitTxt = this.add.text(W / 2, H / 2, 'WAITING FOR ' + oppName() + '...', { fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '30px', color: '#ffffff', stroke: '#101028', strokeThickness: 6 }).setOrigin(0.5).setDepth(40);
       }
       // health comes ONLY from the server: the hurt effects (voice, flash, damage number) play when it drops
@@ -3831,7 +3879,8 @@
         if (tb !== null) this.impact(sx + (f.rig.mx - sx) * tb, sy + (f.rig.my - sy) * tb, 0xffee55);                      // muzzle is inside/behind a wall: the shot hits it
         else for (let i = 0; i < w.pellets; i++) {
           const a = f.aim + Phaser.Math.FloatBetween(-w.spread, w.spread);
-          const b = this.bullets.create(f.rig.mx, f.rig.my, f.wk === 'rocket' ? 'rocketproj' : 'bullet').setDepth(7).setOrigin(0.7, 0.5).setScale(f.wk === 'rocket' ? 0.9 : f.wk === 'sniper' ? 0.6 : f.wk === 'shotgun' ? 0.38 : 0.45).setRotation(a);
+          const b = this.bullets.create(f.rig.mx, f.rig.my, f.wk === 'rocket' ? 'rocketproj' : f.wk === 'laser' ? 'laserproj' : f.wk === 'flame' ? 'flameproj' : 'bullet').setDepth(7).setOrigin(0.7, 0.5).setScale(f.wk === 'rocket' ? 0.9 : f.wk === 'sniper' ? 0.6 : f.wk === 'shotgun' ? 0.38 : f.wk === 'laser' ? 0.8 : f.wk === 'flame' ? 0.9 : f.wk === 'viper' ? 0.34 : 0.45).setRotation(a);
+          if (f.wk === 'viper') b.setTint(0x9dff9d); else if (f.wk === 'flame') { b.setBlendMode(Phaser.BlendModes.ADD); b.setScale(0.5); this.tweens.add({ targets: b, scale: 1.25, alpha: 0.15, duration: Math.max(60, (w.range / w.speed) * 1000), ease: 'Quad.easeOut' }); }
           if (f.wk === 'rocket') b.isRocket = true;
           b.isBullet = true; b.owner = f; b.fid = fid; b.born = t; b.dmg = w.dmg; b.px = f.rig.mx; b.py = f.rig.my; b.life = (w.range / w.speed) * 1000;
           b.body.setAllowGravity(false); b.body.setCircle(6, 22, 2); b.setVelocity(Math.cos(a) * w.speed, Math.sin(a) * w.speed);
@@ -3839,13 +3888,14 @@
         // controlled firing effects: an ejected casing and a small smoke puff (both short-lived)
         const dir = Math.cos(f.aim) >= 0 ? 1 : -1, gx = f.rig.gun.x, gy = f.rig.gun.y;
         const cs = f.wk === 'shotgun' ? [4, 2.6, 0xd23a3a] : [3, 1.6, 0xffd23b];
-        const cas = this.add.rectangle(gx, gy - 1, cs[0], cs[1], cs[2]).setDepth(8).setVisible(f.wk !== 'rocket');
+        const cas = this.add.rectangle(gx, gy - 1, cs[0], cs[1], cs[2]).setDepth(8).setVisible(f.wk !== 'rocket' && f.wk !== 'laser' && f.wk !== 'flame');
         this.tweens.add({ targets: cas, x: gx - dir * Phaser.Math.Between(6, 14), y: gy + Phaser.Math.Between(10, 18), angle: Phaser.Math.Between(120, 360), alpha: 0.1, duration: 420, ease: 'Quad.easeIn', onComplete: () => cas.destroy() });
         const sm = this.add.circle(f.rig.mx, f.rig.my, 2.5, 0xdfe6f5, 0.4).setDepth(8);
         this.tweens.add({ targets: sm, scale: 3, alpha: 0, y: f.rig.my - 8, duration: 300, onComplete: () => sm.destroy() });
         const fk = f === this.player ? 'p' : 'b';                              // weapon sound -> generic shoot.ogg -> old beep (only one of them plays)
         const fv = f === this.player ? S.myVol : S.enemyVol;   // enemy/robot firing level comes from SETTINGS (default 50%)
-        if (AUD.sfx(f.wk, null, fk, undefined, fv)) {
+        if (f.wk === 'flame') { f.flameAt = performance.now(); AUD.flame(fk, true, fv); }
+        else if (AUD.sfx(f.wk, null, fk, undefined, fv)) {
           if (f.wk === 'shotgun' && AUDIO_SHOTGUN.double) {
             AUD.busy[fk] = performance.now() + AUDIO_SHOTGUN.delay + 350;
             AUD.later(() => { if (this.state === 'fight') AUD.sfx('shotgun', null, fk + '2', AUDIO_SHOTGUN.vol2, fv); }, AUDIO_SHOTGUN.delay);
@@ -3953,6 +4003,7 @@
         if (this.state === 'fight') this.separateBodies();
         for (const f of this.mp ? [this.player] : [this.player, this.bot]) this.recover(f);
         for (const b of this.bullets.getChildren().slice()) if (time - b.born > b.life || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) b.destroy();
+        for (const f of [this.player, this.bot]) { if (f.flameAt && (performance.now() - f.flameAt > 140 || f.reloadUntil || !f.alive || this.state !== 'fight')) { f.flameAt = 0; AUD.flame(f === this.player ? 'p' : 'b', false); } }
         for (const f of [this.player, this.bot]) this.animate(f, time, delta);
         if (this.tags) this.updTags();
         if (this.state === 'fight' && !paused && !document.hidden && !(this.mp && (this.mpDown || this.mpPeerUntil || this.mpGone || this.mpOver))) XPS.tick(); else XPS.last = 0;   // 1 XP per minute of live play; any other state (menu, pause, weapon screen, disconnect) stops and restarts the clock
