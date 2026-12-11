@@ -3884,7 +3884,7 @@
       }
       // Draws (and sounds) the beam of every fighter that is holding a laser: one straight red line, bright core + soft glow. Cheap: 4 strokes per beam, one Graphics object.
       drawBeams(time) {
-        if (!this.beamG) this.beamG = this.add.graphics().setDepth(7);
+        if (!this.beamG || !this.beamG.scene || !this.beamG.active) this.beamG = this.add.graphics().setDepth(7);   // the scene object is reused on every restart (next round / match), which destroys the old Graphics: make a fresh one
         const g = this.beamG; g.clear();
         for (const f of [this.player, this.bot]) {
           const k = f === this.player ? 'p' : 'b';
@@ -3892,10 +3892,10 @@
           if (on) {
             const o = this.beamCalc(f);
             if (o.x1 !== o.x0 || o.y1 !== o.y0) {
-              g.lineStyle(9, 0xff1a1a, 0.18); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
-              g.lineStyle(5, 0xff3030, 0.35); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
-              g.lineStyle(2.4, 0xff2a2a, 1); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
-              g.lineStyle(1, 0xffb0b0, 0.9); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
+              g.lineStyle(14, 0xff1a1a, 0.2); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
+              g.lineStyle(8, 0xff2a2a, 0.4); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
+              g.lineStyle(4, 0xff2020, 1); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
+              g.lineStyle(1.6, 0xffc8c8, 0.95); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
               g.fillStyle(0xff4040, 0.5); g.fillCircle(o.x1, o.y1, 4 + (time % 90) / 30); g.fillStyle(0xffffff, 0.8); g.fillCircle(o.x1, o.y1, 1.6);
             }
           }
