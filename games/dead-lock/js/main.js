@@ -19,7 +19,7 @@
     shotgun: { name: 'Shotgun',       desc: 'Devastating up close, weak at long range.',       pref: 150, dmg: 7,  interval: 850,  speed: 800,  range: 340,  spread: 0.2,  pellets: 6, mag: 6,  reload: 1800 },
     sniper:  { name: 'Sniper Rifle',  desc: 'Accurate, powerful shots. Slow to fire.',         pref: 520, dmg: 45, interval: 1150, speed: 1100, range: 1400, spread: 0,    pellets: 1, mag: 4,  reload: 2000 },
     // Three newer weapons (Player vs Robot; online only once the match service lists them, see MP_NEW_WEAPONS). DPS: laser 45, flame 50 (but only ~170px), viper 62 (short/medium range).
-    laser:   { name: 'Laser Gun',     desc: 'Fast energy bolts. Accurate and steady.',          pref: 330, dmg: 10, interval: 220,  speed: 1500, range: 900,  spread: 0.01, pellets: 1, mag: 16, reload: 1600 },
+    laser:   { name: 'Laser Gun',     desc: 'Continuous red beam. 3 s of charge, 4 s recharge.', pref: 330, dmg: 4,  interval: 100,  speed: 1500, range: 900,  spread: 0,    pellets: 1, mag: 30, reload: 4000 },   // beam: one damage tick every 100 ms, 30 ticks = 3 s battery
     flame:   { name: 'Flame Gun',     desc: 'Short-range fire stream. Hold to burn.',           pref: 95,  dmg: 3,  interval: 60,   speed: 480,  range: 170,  spread: 0.14, pellets: 1, mag: 80, reload: 2400 },
     viper:   { name: 'Viper SMG',     desc: 'Very fast, light bullets. Close to medium.',       pref: 200, dmg: 4,  interval: 65,   speed: 800,  range: 420,  spread: 0.1,  pellets: 1, mag: 40, reload: 1700 },
     // Used by the IMPOSSIBLE robot; the player unlocks it by beating IMPOSSIBLE on every map (see rocketUnlocked). Not in KEYS (UKEYS lists it for the menus). One hit = 50 damage = half of the 100 health.
@@ -335,7 +335,7 @@
         a.src = url(k); return a;
       } catch (e) { A.missing[k] = true; return null; }
     };
-    Object.keys(AUDIO_FILES).forEach((k) => { if (MUSIC[k]) A.music[k] = mk(k, true); else { const first = mk(k, false); A.pool[k] = [first]; if ((k === 'run' || k === 'flame') && first) first.loop = true; else if (first) first.addEventListener('loadeddata', () => { while (A.pool[k].length < POOL) A.pool[k].push(mk(k, false, true)); }, { once: true }); } });   // spare copies are made (and preloaded) only after the file proves to exist   // one probe element per effect: a missing file costs one failed request, not three
+    Object.keys(AUDIO_FILES).forEach((k) => { if (MUSIC[k]) A.music[k] = mk(k, true); else { const first = mk(k, false); A.pool[k] = [first]; if ((k === 'run' || k === 'flame' || k === 'laser') && first) first.loop = true; else if (first) first.addEventListener('loadeddata', () => { while (A.pool[k].length < POOL) A.pool[k].push(mk(k, false, true)); }, { once: true }); } });   // spare copies are made (and preloaded) only after the file proves to exist   // one probe element per effect: a missing file costs one failed request, not three
     const on = () => S.sound !== false;
     const mvol = () => Math.max(0, Math.min(1, A.vol.music)), svol = () => Math.max(0, Math.min(1, A.vol.sfx));
     A.setVolume = (kind, v) => { A.vol[kind] = Math.max(0, Math.min(1, +v || 0)); if (A.cur && A.music[A.cur]) A.music[A.cur].volume = mvol(); };
@@ -370,13 +370,15 @@
     };
     // Flame gun: ONE continuous loop per shooter ('p' = me, 'b' = the robot / opponent) that plays only while that shooter keeps firing; A.flame(key, false) stops it at once.
     A.flameEl = {};
-    A.flame = (key, want, vol) => {
-      if (A.missing.flame || !A.pool.flame || !A.pool.flame[0]) return;
-      let a = A.flameEl[key]; if (!a) { a = key === 'p' ? A.pool.flame[0] : mk('flame', false, true); if (!a) return; a.loop = true; A.flameEl[key] = a; }
-      if (want && on() && !A.paused && !document.hidden) { if (vol !== undefined) a.volume = Math.min(1, vol * AUDIO_GAIN.flame); if (a.paused) { a.loop = true; try { const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } } }
+    A.loopSnd = (wk, key, want, vol) => {                   // continuous loop for the flame stream / laser beam, one element per shooter ('p' = me, 'b' = robot / opponent)
+      if (A.missing[wk] || !A.pool[wk] || !A.pool[wk][0]) return;
+      const id = wk + ':' + key; let a = A.flameEl[id]; if (!a) { a = key === 'p' ? A.pool[wk][0] : mk(wk, false, true); if (!a) return; a.loop = true; A.flameEl[id] = a; }
+      if (want && on() && !A.paused && !document.hidden) { if (vol !== undefined) a.volume = Math.min(1, vol * AUDIO_GAIN[wk]); if (a.paused) { a.loop = true; try { const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } } }
       else if (!a.paused) { try { a.pause(); a.currentTime = 0; } catch (e) { /* ignore */ } }
     };
-    A.flameOff = () => Object.keys(A.flameEl).forEach((k) => A.flame(k, false));
+    A.flame = (key, want, vol) => A.loopSnd('flame', key, want, vol);
+    A.laser = (key, want, vol) => A.loopSnd('laser', key, want, vol);
+    A.flameOff = () => Object.keys(A.flameEl).forEach((id) => { const [wk, key] = id.split(':'); A.loopSnd(wk, key, false); });
     A.setPaused = (p) => { A.paused = !!p; if (A.paused) { stopMusic(); A.cancelLater(); A.stopShots(); A.flameOff(); A.run(false); A.cd(false); } else startCur(); };
     A.refresh = () => { if (!on()) { stopMusic(); A.flameOff(); A.run(false); A.cd(false); } else startCur(); };       // sound ON/OFF toggled, tab shown again, fullscreen changed ...
     // sfx(name, fallback, key): plays the file if it exists, otherwise runs fallback (old beep) if given. Returns true if the file played.
@@ -3870,11 +3872,48 @@
         }
       }
       boom(bl) { if (bl && bl.isRocket && !bl.boomed) { bl.boomed = true; AUD.sfx('rocketHit', () => beep(80, 0.25, 'sawtooth', 0.12), 'b2', undefined, bl.owner === this.player ? S.myVol : S.enemyVol); } }   // rocket impact sound (once per rocket)
+      // Laser beam geometry: from the gun muzzle along the aim, ending at the first wall / solid or at the first fighter it touches.
+      beamCalc(f) {
+        const w = WEAPONS.laser, a = f.aim, x0 = f.rig.mx, y0 = f.rig.my, sx = f.body.center.x, sy = f.body.center.y - 6;
+        const x1 = x0 + Math.cos(a) * w.range, y1 = y0 + Math.sin(a) * w.range, o = { x0, y0, x1: x0, y1: y0, hitF: null };
+        if (this.segHitSolid(sx, sy, x0, y0, 0) !== null) return o;                          // muzzle inside a wall: nothing comes out
+        let tw = this.segHitSolid(x0, y0, x1, y1, 0); if (tw === null) tw = 1;
+        let tf = null, hit = null;
+        for (const g of [this.player, this.bot]) { if (g === f || !g.alive) continue; const t = this.segHitBody(g, x0, y0, x1, y1, 0); if (t !== null && t < tw && (tf === null || t < tf)) { tf = t; hit = g; } }
+        const te = tf !== null ? tf : tw; o.x1 = x0 + (x1 - x0) * te; o.y1 = y0 + (y1 - y0) * te; o.hitF = hit; return o;
+      }
+      // Draws (and sounds) the beam of every fighter that is holding a laser: one straight red line, bright core + soft glow. Cheap: 4 strokes per beam, one Graphics object.
+      drawBeams(time) {
+        if (!this.beamG) this.beamG = this.add.graphics().setDepth(7);
+        const g = this.beamG; g.clear();
+        for (const f of [this.player, this.bot]) {
+          const k = f === this.player ? 'p' : 'b';
+          const on = f.wk === 'laser' && f.alive && this.state === 'fight' && (f === this.player ? !!f.beamOn : performance.now() < (f.beamUntil || 0));
+          if (on) {
+            const o = this.beamCalc(f);
+            if (o.x1 !== o.x0 || o.y1 !== o.y0) {
+              g.lineStyle(9, 0xff1a1a, 0.18); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
+              g.lineStyle(5, 0xff3030, 0.35); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
+              g.lineStyle(2.4, 0xff2a2a, 1); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
+              g.lineStyle(1, 0xffb0b0, 0.9); g.lineBetween(o.x0, o.y0, o.x1, o.y1);
+              g.fillStyle(0xff4040, 0.5); g.fillCircle(o.x1, o.y1, 4 + (time % 90) / 30); g.fillStyle(0xffffff, 0.8); g.fillCircle(o.x1, o.y1, 1.6);
+            }
+          }
+          if (on !== !!f.laserSnd) { f.laserSnd = on; AUD.laser(k, on, f === this.player ? S.myVol : S.enemyVol); }   // looping sound only while the beam is on
+        }
+      }
       canFire(f, t) { return f.alive && this.state === 'fight' && !f.reloadUntil && f.ammo > 0 && t - f.lastShot >= WEAPONS[f.wk].interval; }
       reload(f, t) { if (f.reloadUntil || f.ammo >= WEAPONS[f.wk].mag) return; f.reloadUntil = t + WEAPONS[f.wk].reload; if (this.mp && f === this.player) this.mp.send({ t: 'reload' }); const rk = f === this.player ? 'p' : 'b', wait = (AUD.busy[rk] || 0) - performance.now(); if (wait > 0) AUD.later(() => AUD.sfx('reload', null, rk), wait); else AUD.sfx('reload', null, rk); }
       fire(f, t) {
         const w = WEAPONS[f.wk]; f.lastShot = t; f.ammo--; f.rig.kick();
         const fid = this.mp && f === this.player ? ++this.mpFid : 0; if (fid) this.mp.send({ t: 'fire', seq: fid, x: Math.round(f.x), y: Math.round(f.y), a: +f.aim.toFixed(3) });   // online: the server checks every shot (rate, ammo, reload)
+        if (f.wk === 'laser') {                                                // beam tick: no projectile. The beam itself is drawn every frame (drawBeams); this applies one damage tick
+          f.beamUntil = performance.now() + w.interval + 90;                   // (an online opponent's beam stays visible while its ticks keep arriving)
+          const bm = this.beamCalc(f);
+          if (bm.hitF && this.state === 'fight' && !(this.mp && f !== this.player)) this.onHit({ isBullet: true, active: true, owner: f, dmg: w.dmg, fid, beam: true, destroy() {}, body: null }, bm.hitF);
+          if (f.ammo <= 0) this.reload(f, t + w.interval);                     // the last 100 ms tick still belongs to the 3 s; the 4 s recharge starts when the beam ends
+          return;
+        }
         const sx = f.body.center.x, sy = f.body.center.y - 6, tb = this.segHitSolid(sx, sy, f.rig.mx, f.rig.my, 0);   // shooter's chest -> muzzle
         if (tb !== null) this.impact(sx + (f.rig.mx - sx) * tb, sy + (f.rig.my - sy) * tb, 0xffee55);                      // muzzle is inside/behind a wall: the shot hits it
         else for (let i = 0; i < w.pellets; i++) {
@@ -3919,8 +3958,11 @@
         this.impact(tg.x, tg.y - 6, 0xff5577); tg.hurtUntil = this.time.now + 260;
         tg.rig.tint(true); this.time.delayedCall(80, () => tg.rig && tg.rig.tint(false));
         if (tg === this.player) this.cameras.main.shake(90, 0.004);
-        const t = this.add.text(tg.x, tg.y - 36, '-' + bl.dmg, { fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '16px', color: '#ff5577', stroke: '#101028', strokeThickness: 4 }).setOrigin(0.5).setDepth(12);
-        this.tweens.add({ targets: t, y: t.y - 30, alpha: 0, duration: 600, onComplete: () => t.destroy() });
+        const showTx = !bl.beam || this.time.now - (tg.beamTx || 0) >= 300; if (showTx && bl.beam) tg.beamTx = this.time.now;   // laser ticks: floating number only every 300 ms (light on low-end phones)
+        if (showTx) {
+          const t = this.add.text(tg.x, tg.y - 36, '-' + bl.dmg, { fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '16px', color: '#ff5577', stroke: '#101028', strokeThickness: 4 }).setOrigin(0.5).setDepth(12);
+          this.tweens.add({ targets: t, y: t.y - 30, alpha: 0, duration: 600, onComplete: () => t.destroy() });
+        }
         if (tg.hp <= 0) {
           tg.alive = false; tg.setAcceleration(0, 0);
           const dir = Math.cos(tg.aim) >= 0 ? 1 : -1;
@@ -3932,7 +3974,7 @@
       }
       endRound(playerWon) {
         if (this.state !== 'fight') return;
-        this.state = 'over'; BR.over = true; AUD.run(false);
+        this.state = 'over'; BR.over = true; AUD.run(false); AUD.flameOff();
         if (SER.counted[SER.match]) return;                       // a match is only ever counted once, however often this is triggered
         SER.counted[SER.match] = true;
         AUD.musicSet(null); AUD.sfx(playerWon ? 'victory' : 'defeat');       // match music stops, then the result sound plays once
@@ -4004,6 +4046,7 @@
         for (const f of this.mp ? [this.player] : [this.player, this.bot]) this.recover(f);
         for (const b of this.bullets.getChildren().slice()) if (time - b.born > b.life || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) b.destroy();
         for (const f of [this.player, this.bot]) { if (f.flameAt && (performance.now() - f.flameAt > 140 || f.reloadUntil || !f.alive || this.state !== 'fight')) { f.flameAt = 0; AUD.flame(f === this.player ? 'p' : 'b', false); } }
+        this.drawBeams(time);
         for (const f of [this.player, this.bot]) this.animate(f, time, delta);
         if (this.tags) this.updTags();
         if (this.state === 'fight' && !paused && !document.hidden && !(this.mp && (this.mpDown || this.mpPeerUntil || this.mpGone || this.mpOver))) XPS.tick(); else XPS.last = 0;   // 1 XP per minute of live play; any other state (menu, pause, weapon screen, disconnect) stops and restarts the clock
@@ -4041,7 +4084,21 @@
         if (live && (Phaser.Input.Keyboard.JustDown(k.R) || T.reloadEdge)) this.reload(p, time);
         T.reloadEdge = false;
         if (M.latch && performance.now() - M.latchAt > 200) M.latch = false;      // a click that could not fire (cooldown/reload) expires
-        if (live && (T.fire || T.afire || (!isTouch && (M.down || M.latch))) && this.canFire(p, time)) { this.fire(p, time); M.latch = false; }
+        const held = live && (T.fire || T.afire || (!isTouch && M.down));
+        if (p.wk === 'laser') {
+          // Laser beam: damage/battery tick every 100 ms on a fixed clock (not tied to the frame rate), so 30 ticks = exactly 3 s of beam on any device.
+          const iv = WEAPONS.laser.interval; let n = 0; const mx = this.mp ? 1 : 3;                 // online: at most one tick per frame (the server rate-limits shots)
+          if (held && p.alive && this.state === 'fight' && !p.reloadUntil && p.ammo > 0) {
+            if (time - p.lastShot > iv * 3) p.lastShot = Math.max(p.lastShot, time - iv);          // after a stall, do not "pay back" a long backlog of ticks
+            if (!p.beamPrev) { if (time - p.lastShot >= iv) { this.fire(p, time); n = 1; } }       // press: the first tick is immediate, but re-pressing can never beat the 100 ms tick clock
+            else while (n < mx && p.ammo > 0 && !p.reloadUntil && time - p.lastShot >= iv) { this.fire(p, p.lastShot + iv); n++; }
+          }
+          p.beamOn = held && p.alive && ((p.ammo > 0 && !p.reloadUntil) || (p.ammo <= 0 && time - p.lastShot < iv));   // releasing fire ends the beam at once
+          p.beamPrev = p.beamOn;
+        } else {
+          p.beamOn = false; p.beamPrev = false;
+          if (live && (T.fire || T.afire || (!isTouch && (M.down || M.latch))) && this.canFire(p, time)) { this.fire(p, time); M.latch = false; }
+        }
       }
       // ---- Projectile collision (same solid list that the platforms, crates, bunker and ground are built from) ----
       // Earliest point (0..1) where a path touches any solid arena object, or null. Decorative background is never in this list.
@@ -4223,11 +4280,16 @@
         bar(66, 24, 244, this.player.hp, 0x27e8ff, false); bar(W - 310, 24, 244, this.bot.hp, 0xff8a1f, true);
         const set = (key, txt, val) => { if (this.cache[key] !== val) { this.cache[key] = val; txt.setText(val); } };
         set('ph', this.pHp, String(this.player.hp)); set('bh', this.bHp, String(this.bot.hp));
-        const am = (f) => f.reloadUntil ? 'RELOADING' : WEAPONS[f.wk].name.toUpperCase() + ' ' + f.ammo + '/' + WEAPONS[f.wk].mag;
+        const am = (f) => f.reloadUntil ? (f.wk === 'laser' ? 'RECHARGING' : 'RELOADING') : f.wk === 'laser' ? 'LASER GUN ' + Math.round(f.ammo * 100 / WEAPONS.laser.mag) + '%' : WEAPONS[f.wk].name.toUpperCase() + ' ' + f.ammo + '/' + WEAPONS[f.wk].mag;
         set('pa', this.pAmmo, am(this.player)); set('ba', this.bAmmo, am(this.bot));
         for (const [f, x, rtl] of [[this.player, 66, false], [this.bot, W - 66, true]]) {
+          if (f.wk === 'laser' && !f.reloadUntil) {                              // battery: drains while the beam is on
+            const bf = Math.max(0, Math.min(1, f.ammo / WEAPONS.laser.mag));
+            g.fillStyle(OUT, 1); g.fillRect(rtl ? x - 104 : x - 2, 69, 106, 8); g.fillStyle(bf > 0.34 ? 0x7dff9b : 0xff4a4a, 1); g.fillRect(rtl ? x - 102 + 100 * (1 - bf) : x, 71, 100 * bf, 4);
+            continue;
+          }
           if (!f.reloadUntil) continue;
-          const pr = 1 - (f.reloadUntil - this.time.now) / WEAPONS[f.wk].reload;
+          const pr = Math.max(0, Math.min(1, 1 - (f.reloadUntil - this.time.now) / WEAPONS[f.wk].reload));
           g.fillStyle(OUT, 1); g.fillRect(rtl ? x - 104 : x - 2, 69, 106, 8); g.fillStyle(0xffe38a, 1); g.fillRect(rtl ? x - 102 + 100 * (1 - pr) : x, 71, 100 * pr, 4);
           g.lineStyle(3, 0xffe38a, 1); g.beginPath(); g.arc(f.x, f.y - 40, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pr); g.strokePath();
         }
