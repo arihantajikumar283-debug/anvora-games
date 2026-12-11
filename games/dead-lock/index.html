@@ -352,7 +352,7 @@
         if (!tried) {
           tried = true;
           var s = document.createElement('script');
-          s.src = 'main.js?v=13'; s.onerror = window.brMainFailed;
+          s.src = 'main.js?v=14'; s.onerror = window.brMainFailed;
           document.body.appendChild(s);
           return;
         }
@@ -372,7 +372,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"
     onerror="document.write('<script src=&quot;js/phaser.min.js&quot;><\/script>')"></script>
   <script src="js/config.js?v=10"></script>
-  <script src="js/main.js?v=13" onerror="brMainFailed()"></script>
+  <script src="js/main.js?v=14" onerror="brMainFailed()"></script>
 </body>
 
 </html>
