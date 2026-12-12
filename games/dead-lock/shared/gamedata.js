@@ -15,11 +15,16 @@ export const WEAPONS = {
   pistol:  { dmg: 12, interval: 260,  speed: 900,  range: 700,  spread: 0.02, pellets: 1, mag: 12, reload: 1000 },
   rifle:   { dmg: 7,  interval: 110,  speed: 850,  range: 650,  spread: 0.07, pellets: 1, mag: 30, reload: 1500 },
   shotgun: { dmg: 7,  interval: 850,  speed: 800,  range: 340,  spread: 0.2,  pellets: 6, mag: 6,  reload: 1800 },
-  sniper:  { dmg: 45, interval: 1150, speed: 1100, range: 1400, spread: 0,    pellets: 1, mag: 4,  reload: 2000 }
+  sniper:  { dmg: 45, interval: 1150, speed: 1100, range: 1400, spread: 0,    pellets: 1, mag: 4,  reload: 2000 },
+  // Newer weapons (same numbers as js/main.js, except laser.interval). The Laser Gun is a beam: every accepted "shot" is one 100 ms damage tick
+  // (30 ticks = the 3 s battery, 4 s recharge). The client ticks every 100 ms; the server allows 80 so ticks that arrive a little early are not rejected.
+  laser:   { dmg: 4,  interval: 80,   speed: 1500, range: 900,  spread: 0,    pellets: 1, mag: 30, reload: 4000 },
+  flame:   { dmg: 3,  interval: 60,   speed: 480,  range: 170,  spread: 0.14, pellets: 1, mag: 80, reload: 2400 },
+  viper:   { dmg: 4,  interval: 65,   speed: 800,  range: 420,  spread: 0.1,  pellets: 1, mag: 40, reload: 1700 }
   // The rocket launcher exists in main.js, but it is unlocked by progress that is only stored inside the player's browser.
   // The server cannot verify that unlock, so online matches only allow the four weapons below.
 };
-export const SELECTABLE_WEAPONS = ['pistol', 'rifle', 'shotgun', 'sniper'];
+export const SELECTABLE_WEAPONS = ['pistol', 'rifle', 'shotgun', 'sniper', 'laser', 'flame', 'viper'];
 export const DEFAULT_WEAPON = 'pistol';
 
 // ---------------------------------------------------------------------------------------------------------------------------
