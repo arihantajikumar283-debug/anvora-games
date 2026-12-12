@@ -30,7 +30,7 @@
   const BOT_KEYS = KEYS.filter((k) => !NEW_WEAPONS.includes(k));                     // the robot keeps choosing from the original four, exactly as before
   // Online: the Cloudflare match service validates every shot against ITS weapon table. It only knows the original four until shared/gamedata.js on the Worker lists the new ones.
   // Set this to true ONLY after that backend update is deployed (otherwise online hits from the new weapons would be rejected).
-  const MP_NEW_WEAPONS = false;
+  const MP_NEW_WEAPONS = true;
   const mpWeaponOk = (k) => !!WEAPONS[k] && k !== 'rocket' && (MP_NEW_WEAPONS || !NEW_WEAPONS.includes(k));
   const UKEYS = [...KEYS, 'rocket'];                 // weapons shown in the menus (the rocket launcher is locked until earned)
   // ---- Robot difficulty (Play vs Robot only). 'normal' is exactly the robot as it always was. Every level keeps the same rules: same health, same ammo and
