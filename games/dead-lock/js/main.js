@@ -1269,6 +1269,7 @@
   // ---- Jointed rig: head, torso, two legs, two arms and a weapon that follow the aim ----
   const ARM_L = 10, ARM_SLV = 4.8, ARM_HAND = 4.8;   // ARM_SLV = length of the sleeve part from the shoulder pivot, ARM_HAND = pivot-free distance from the hand frame's left edge to the hand centre (logical units)
   function makeRig(sc, id, wk, s, depth) {
+    if (!WA[wk] || !sc.textures.exists('w_' + wk)) wk = 'pistol';              // never build a rig around a weapon whose sprite is missing
     const k4 = s / 4;
     const I = (key, ox, oy, d) => sc.add.image(0, 0, key).setOrigin(ox, oy).setScale(k4).setDepth(depth + d);
     const R = { s, id, wk, phase: 0, recoil: 0, flashT: 0, mx: 0, my: 0, hs: 'n' };
@@ -1289,7 +1290,7 @@
     R.cone = sc.add.image(0, 0, 'cone').setOrigin(0, 0.5).setDepth(depth + 0.065).setVisible(false);
     R.lean = 0; R.sq = 0; R.pvy = 0; R.wasG = true;
     R.all = [R.shB, R.thB, R.shF, R.thF, R.torso, R.head, R.gun, R.armB, R.hndB, R.armF, R.hndF, R.flash, R.cone];
-    R.setWeapon = (w) => { R.wk = w; R.gun.setTexture('w_' + w).setOrigin(WA[w].o[0] / 64, WA[w].o[1] / 20).setScale(k4 * WA[w].gs); R.layer(); };
+    R.setWeapon = (w) => { if (!WA[w] || !sc.textures.exists('w_' + w)) { console.warn('[weapons] no sprite for "' + w + '", showing the pistol instead'); w = 'pistol'; } R.wk = w; R.gun.setTexture('w_' + w).setOrigin(WA[w].o[0] / 64, WA[w].o[1] / 20).setScale(k4 * WA[w].gs); R.layer(); };
     R.kick = () => { R.recoil = WA[R.wk].kick; R.flashT = 70; };
     R.tint = (on) => {
       R.all.forEach((p) => { if (p !== R.flash && p !== R.cone) { if (on) p.setTintFill(0xffffff); else p.clearTint(); } });
@@ -3570,6 +3571,7 @@
           if (this.state !== 'select') return;
           const w = Array.isArray(m.weapons) ? m.weapons : [];
           const mine = mpWeaponOk(w[slot]) ? w[slot] : 'pistol', theirs = WEAPONS[w[1 - slot]] ? w[1 - slot] : 'pistol';
+          if (this.mpMine && this.mpMine !== mine) console.warn('[weapons] you picked "' + this.mpMine + '" but the match server assigned "' + w[slot] + '" - the server weapon list (shared/gamedata.js on the Worker) is probably not updated');
           this.spawn(this.player, this.px, mine); this.spawn(this.bot, this.bx, theirs); this.botWeapon = theirs;
           const end = performance.now() + (+m.ms || 3000) - (performance.now() - (m._at || performance.now()));
           this.mpCd = end;
