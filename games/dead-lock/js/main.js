@@ -3601,7 +3601,6 @@
         if (tg === this.player) { if (!AUD.sfx(gl() === 'F' ? 'damageF' : 'damageM', null, 'p', undefined, S.damageVol)) AUD.sfx('damage', () => beep(120, 0.08, 'triangle', 0.08), 'p', undefined, S.damageVol); } else beep(120, 0.08, 'triangle', 0.08);
         this.impact(tg.x, tg.y - 6, 0xff5577); tg.hurtUntil = this.time.now + 260;
         tg.rig.tint(true); this.time.delayedCall(80, () => tg.rig && tg.rig.tint(false));
-        if (tg === this.player) this.cameras.main.shake(90, 0.004);
         const t = this.add.text(tg.x, tg.y - 36, '-' + dmg, { fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '16px', color: '#ff5577', stroke: '#101028', strokeThickness: 4 }).setOrigin(0.5).setDepth(12);
         this.tweens.add({ targets: t, y: t.y - 30, alpha: 0, duration: 600, onComplete: () => t.destroy() });
       }
@@ -3621,7 +3620,7 @@
         if (!draw) {
           const tg = won ? this.bot : this.player; tg.hp = 0; tg.alive = false; tg.setAcceleration(0, 0);
           const dir = Math.cos(tg.aim) >= 0 ? 1 : -1; this.tweens.add({ targets: tg, rot: -dir * 1.45, duration: 380, ease: 'Quad.easeIn' });
-          this.impact(tg.x, tg.y - 6, 0xff5577); this.cameras.main.shake(180, 0.006); (won ? this.player : this.bot).pose = 'win';
+          this.impact(tg.x, tg.y - 6, 0xff5577); (won ? this.player : this.bot).pose = 'win';
         }
         const decided = sc[0] >= 2 || sc[1] >= 2 || (m.round | 0) >= 5;
         if (decided && !this.mpGone && !this.mpPeerUntil && this.mySlot !== undefined) {   // the whole series is decided: pay XP once (never per round, never for a disconnect / abandoned match)
@@ -3959,7 +3958,6 @@
         this.boom(bl); bl.destroy(); tg.hp = Math.max(0, tg.hp - bl.dmg * (tg === this.player && !this.mp ? 1 - armorOf(S.look) / 100 : 1)); if (tg === this.player) { if (!AUD.sfx(gl() === 'F' ? 'damageF' : 'damageM', null, 'p', undefined, S.damageVol)) AUD.sfx('damage', () => beep(120, 0.08, 'triangle', 0.08), 'p', undefined, S.damageVol); } else beep(120, 0.08, 'triangle', 0.08);
         this.impact(tg.x, tg.y - 6, 0xff5577); tg.hurtUntil = this.time.now + 260;
         tg.rig.tint(true); this.time.delayedCall(80, () => tg.rig && tg.rig.tint(false));
-        if (tg === this.player) this.cameras.main.shake(90, 0.004);
         const showTx = !bl.beam || this.time.now - (tg.beamTx || 0) >= 300; if (showTx && bl.beam) tg.beamTx = this.time.now;   // laser ticks: floating number only every 300 ms (light on low-end phones)
         if (showTx) {
           const t = this.add.text(tg.x, tg.y - 36, '-' + bl.dmg, { fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '16px', color: '#ff5577', stroke: '#101028', strokeThickness: 4 }).setOrigin(0.5).setDepth(12);
@@ -3970,7 +3968,7 @@
           const dir = Math.cos(tg.aim) >= 0 ? 1 : -1;
           this.tweens.add({ targets: tg, rot: -dir * 1.45, duration: 380, ease: 'Quad.easeIn' });
           for (let i = 0; i < 10; i++) { const c = this.add.circle(tg.x, tg.y, Phaser.Math.Between(2, 5), [0xffee55, 0xff8a1f, 0xff5577][i % 3]).setDepth(8); this.tweens.add({ targets: c, x: tg.x + Phaser.Math.Between(-60, 60), y: tg.y + Phaser.Math.Between(-60, 30), alpha: 0, duration: 450, onComplete: () => c.destroy() }); }
-          this.cameras.main.shake(180, 0.006);
+         
           this.endRound(tg === this.bot);
         }
       }
